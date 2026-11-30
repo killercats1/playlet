@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlet</title>
+<style>
+  :root { --bg:#0f0f0f; --panel:#1f1f1f; --line:#272727; --text:#f1f1f1; --muted:#aaa; --accent:#ff3b3b; --link:#3ea6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: Roboto, "Segoe UI", system-ui, sans-serif; }
+  a { color:inherit; text-decoration:none; }
+  button { font:inherit; }
+  .topbar { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:14px; padding:10px 16px; background:rgba(15,15,15,.96); border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; font-size:20px; color:var(--accent); }
+  nav { display:flex; gap:14px; color:var(--muted); white-space:nowrap; }
+  nav a:hover, nav a.active { color:var(--text); }
+  form.search { flex:1; display:flex; justify-content:center; }
+  form.search input { width:100%; max-width:560px; padding:9px 14px; border-radius:20px; border:1px solid #303030; background:#121212; color:var(--text); font-size:15px; }
+  main { padding:16px; max-width:1600px; margin:0 auto; }
+  h2 { font-size:20px; margin:8px 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:18px 14px; }
+  .card { display:block; cursor:pointer; }
+  .thumb { position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:var(--panel); }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .duration { position:absolute; right:6px; bottom:6px; background:rgba(0,0,0,.8); padding:1px 5px; border-radius:4px; font-size:12px; }
+  .progress { position:absolute; left:0; bottom:0; height:4px; background:var(--accent); }
+  .title { margin-top:8px; font-weight:500; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .meta { color:var(--muted); font-size:13px; margin-top:2px; }
+  .notice { background:var(--panel); padding:12px 14px; border-radius:10px; margin-bottom:16px; }
+  .small { color:var(--muted); font-size:13px; }
+  .linkbtn { background:none; border:0; color:var(--link); cursor:pointer; padding:0; }
+  .btn { padding:8px 14px; border-radius:18px; border:0; cursor:pointer; background:var(--text); color:#0f0f0f; font-weight:600; }
+  .btn.on { background:var(--panel); color:var(--text); }
+  .watch { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:20px; }
+  .watch .grid { grid-template-columns:1fr; }
+  .player video, .player iframe { width:100%; aspect-ratio:16/9; background:#000; border:0; border-radius:12px; display:block; }
+  .watch h1 { font-size:20px; margin:12px 0 6px; }
+  .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:8px 0; }
+  .box { white-space:pre-wrap; background:var(--panel); padding:12px; border-radius:10px; font-size:14px; line-height:1.45; }
+  .comment { margin:14px 0; }
+  .comment b { font-size:13px; }
+  .channel { display:flex; align-items:center; gap:14px; margin-bottom:16px; }
+  .channel img { width:64px; height:64px; border-radius:50%; }
+  .spin { color:var(--muted); padding:20px 0; }
+  @media (max-width: 900px) {
+    .watch { grid-template-columns:1fr; }
+    .topbar { flex-wrap:wrap; }
+    form.search { order:3; flex-basis:100%; }
+    .grid { grid-template-columns:repeat(auto-fill, minmax(160px,1fr)); }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="#/">Playlet</a>
+  <nav>
+    <a href="#/" data-nav="home">Home</a>
+    <a href="#/subscriptions" data-nav="subscriptions">Subscriptions</a>
+    <a href="#/history" data-nav="history">History</a>
+  </nav>
+  <form class="search" id="searchForm"><input id="searchBox" placeholder="Search" aria-label="Search"></form>
+</header>
+<main id="app"></main>
+
+<script>
+// Playlet in one HTML file: YouTube through public Invidious servers (their API and their ad-free proxied
+// streams), nothing to install. Subscriptions and history are kept in this browser (localStorage).
+const INSTANCES = [
+  "https://inv.nadeko.net",
+  "https://invidious.nerdvpn.de",
+  "https://yewtu.be",
+  "https://invidious.jing.rocks",
+  "https://invidious.privacyredirect.com",
+  "https://invidious.f5.si",
+];
+const app = document.getElementById("app");
+
+// ---------- storage ----------
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+const store = {
+  subs: () => load("playlet.subs", []),               // [{ id, name, thumb }]
+  history: () => load("playlet.history", []),         // [{ id, title, author, authorId, seconds, length, at }]
+  instance: () => load("playlet.instance", 0),
+};
+
+// ---------- Invidious API, with fallback across servers ----------
+async function api(path) {
+  const start = store.instance() % INSTANCES.length;
+  let lastError;
+  for (let i = 0; i < INSTANCES.length; i++) {
+    const index = (start + i) % INSTANCES.length;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      const response = await fetch(INSTANCES[index] + "/api/v1" + path, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!response.ok) throw new Error(INSTANCES[index] + " answered " + response.status);
+      const data = await response.json();
+      if (data && data.error) throw new Error(data.error);
+      save("playlet.instance", index);
+      return data;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error("No server answered");
+}
+
+// ---------- helpers ----------
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function clock(seconds) {
+  seconds = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+}
+function count(n) {
+  if (!n && n !== 0) return "";
+  if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+  return String(n);
+}
+function thumb(id) { return "https://i.ytimg.com/vi/" + encodeURIComponent(id) + "/mqdefault.jpg"; }
+function loading(text) { app.innerHTML = '<div class="spin">' + esc(text || "Loading…") + "</div>"; }
+function failed(error) {
+  return '<div class="notice"><b>Couldn\'t load this.</b><p>The public servers Playlet uses may be busy or down. Try again in a minute.</p><p class="small">' + esc(error && error.message) + "</p></div>";
+}
+
+function card(video) {
+  if (!video || !video.videoId) return "";
+  const progress = progressOf(video.videoId);
+  const meta = [video.viewCount ? count(video.viewCount) + " views" : "", video.publishedText || ""].filter(Boolean).join(" • ");
+  return '<a class="card" href="#/watch?v=' + encodeURIComponent(video.videoId) + '">' +
+    '<div class="thumb"><img loading="lazy" alt="" src="' + thumb(video.videoId) + '">' +
+    (video.lengthSeconds ? '<span class="duration">' + clock(video.lengthSeconds) + "</span>" : "") +
+    (progress ? '<span class="progress" style="width:' + progress + '%"></span>' : "") + "</div>" +
+    '<div class="title">' + esc(video.title) + "</div>" +
+    (video.author ? '<div class="meta">' + esc(video.author) + "</div>" : "") +
+    (meta ? '<div class="meta">' + esc(meta) + "</div>" : "") + "</a>";
+}
+function grid(videos) {
+  const html = (videos || []).filter((v) => v && v.videoId && (!v.type || v.type === "video")).map(card).join("");
+  return html ? '<div class="grid">' + html + "</div>" : '<p class="small">Nothing here right now.</p>';
+}
+
+// ---------- history / progress ----------
+function progressOf(id) {
+  const entry = store.history().find((h) => h.id === id);
+  if (!entry || !entry.length) return 0;
+  return Math.min(100, Math.round((entry.seconds / entry.length) * 100));
+}
+function remember(video, seconds) {
+  const list = store.history().filter((h) => h.id !== video.videoId);
+  list.unshift({ id: video.videoId, title: video.title, author: video.author, authorId: video.authorId, seconds: seconds || 0, length: video.lengthSeconds || 0, at: Date.now() });
+  save("playlet.history", list.slice(0, 200));
+}
+function historyAsVideos(filter) {
+  return store.history().filter(filter || (() => true)).map((h) => ({ videoId: h.id, title: h.title, author: h.author, lengthSeconds: h.length }));
+}
+
+// ---------- pages ----------
+async function home() {
+  loading();
+  const resume = historyAsVideos((h) => h.length && h.seconds > 30 && h.seconds / h.length < 0.9).slice(0, 8);
+  let html = "";
+  if (resume.length) html += "<section><h2>Continue watching</h2>" + grid(resume) + "</section>";
+  try {
+    const trending = await api("/trending?region=US");
+    html += "<section><h2>Trending</h2>" + grid(trending) + "</section>";
+  } catch (error) {
+    try {
+      const popular = await api("/popular");
+      html += "<section><h2>Popular</h2>" + grid(popular) + "</section>";
+    } catch (second) {
+      html += failed(second);
+    }
+  }
+  app.innerHTML = html;
+}
+
+async function search(query) {
+  if (!query) { app.innerHTML = '<p class="small">Type something in the search box.</p>'; return; }
+  loading("Searching…");
+  try {
+    const results = await api("/search?type=video&q=" + encodeURIComponent(query));
+    app.innerHTML = "<h2>Results for “" + esc(query) + "”</h2>" + grid(results);
+  } catch (error) {
+    app.innerHTML = failed(error);
+  }
+}
+
+async function subscriptions() {
+  const subs = store.subs();
+  if (!subs.length) {
+    app.innerHTML = '<div class="notice">No subscriptions yet. Open a video and press <b>Subscribe</b> under it; the channel\'s new videos then show up here. They\'re saved in this browser only.</div>';
+    return;
+  }
+  loading("Loading your channels…");
+  const lists = await Promise.all(subs.map((s) => api("/channels/" + encodeURIComponent(s.id) + "/videos").then((d) => d.videos || d).catch(() => [])));
+  const videos = lists.flat().filter((v) => v && v.videoId).sort((a, b) => (b.published || 0) - (a.published || 0)).slice(0, 80);
+  app.innerHTML = "<h2>Subscriptions</h2>" +
+    '<p class="small">' + subs.map((s) => '<a href="#/channel?id=' + encodeURIComponent(s.id) + '">' + esc(s.name) + "</a>").join(" · ") + "</p>" +
+    grid(videos);
+}
+
+function historyPage() {
+  const list = historyAsVideos();
+  app.innerHTML = "<h2>History</h2>" +
+    (list.length ? '<p><button class="linkbtn" id="clearHistory">Clear history</button></p>' + grid(list) : '<p class="small">Videos you watch show up here (saved in this browser only).</p>');
+  const clear = document.getElementById("clearHistory");
+  if (clear) clear.onclick = () => { save("playlet.history", []); historyPage(); };
+}
+
+async function channel(id) {
+  loading();
+  try {
+    const [info, uploads] = await Promise.all([api("/channels/" + encodeURIComponent(id)), api("/channels/" + encodeURIComponent(id) + "/videos").catch(() => [])]);
+    const avatar = (info.authorThumbnails || []).slice(-1)[0];
+    app.innerHTML = '<div class="channel">' + (avatar ? '<img alt="" src="' + esc(avatar.url) + '">' : "") +
+      "<div><h2>" + esc(info.author) + '</h2><div class="meta">' + (info.subCount ? count(info.subCount) + " subscribers" : "") + "</div></div>" +
+      subscribeButton({ id, name: info.author, thumb: avatar && avatar.url }) + "</div>" + grid(uploads.videos || uploads);
+    wireSubscribe();
+  } catch (error) {
+    app.innerHTML = failed(error);
+  }
+}
+
+function subscribeButton(ch) {
+  const on = store.subs().some((s) => s.id === ch.id);
+  return '<button class="btn' + (on ? " on" : "") + '" id="subBtn" data-id="' + esc(ch.id) + '" data-name="' + esc(ch.name) + '">' + (on ? "Subscribed" : "Subscribe") + "</button>";
+}
+function wireSubscribe() {
+  const button = document.getElementById("subBtn");
+  if (!button) return;
+  button.onclick = () => {
+    const id = button.dataset.id, name = button.dataset.name;
+    let subs = store.subs();
+    if (subs.some((s) => s.id === id)) subs = subs.filter((s) => s.id !== id);
+    else subs.push({ id, name });
+    save("playlet.subs", subs);
+    const on = subs.some((s) => s.id === id);
+    button.textContent = on ? "Subscribed" : "Subscribe";
+    button.classList.toggle("on", on);
+  };
+}
+
+async function watch(id) {
+  loading();
+  let video = null, error = null;
+  try { video = await api("/videos/" + encodeURIComponent(id)); } catch (e) { error = e; }
+  const resumeAt = (store.history().find((h) => h.id === id) || {}).seconds || 0;
+  app.innerHTML = '<div class="watch"><div><div class="player" id="player"></div><div id="details"></div><div id="comments"></div></div><aside id="related"></aside></div>';
+  startPlayer(id, video, resumeAt);
+  if (!video) { document.getElementById("details").innerHTML = failed(error); return; }
+  document.title = video.title + " · Playlet";
+  remember(video, resumeAt);
+  document.getElementById("details").innerHTML =
+    "<h1>" + esc(video.title) + "</h1>" +
+    '<div class="row"><a href="#/channel?id=' + encodeURIComponent(video.authorId) + '"><b>' + esc(video.author) + "</b></a>" +
+    subscribeButton({ id: video.authorId, name: video.author }) + "</div>" +
+    '<div class="meta">' + [video.viewCount ? count(video.viewCount) + " views" : "", video.publishedText, video.likeCount ? count(video.likeCount) + " likes" : ""].filter(Boolean).join(" • ") + "</div>" +
+    (video.description ? '<p class="box">' + esc(video.description) + "</p>" : "");
+  wireSubscribe();
+  document.getElementById("related").innerHTML = "<h2>Up next</h2>" + grid(video.recommendedVideos);
+  api("/comments/" + encodeURIComponent(id)).then((data) => {
+    const comments = (data.comments || []).slice(0, 30);
+    if (!comments.length) return;
+    document.getElementById("comments").innerHTML = "<h2>Comments</h2>" + comments.map((c) =>
+      '<div class="comment"><b>' + esc(c.author) + "</b> " + '<span class="small">' + esc(c.publishedText || "") + (c.likeCount ? " • " + count(c.likeCount) + " likes" : "") + "</span>" +
+      "<div>" + esc(c.content) + "</div></div>").join("");
+  }).catch(() => {});
+}
+
+// The player: each server's proxied stream in turn, YouTube's embed when none plays.
+function startPlayer(id, video, resumeAt) {
+  const holder = document.getElementById("player");
+  let index = store.instance() % INSTANCES.length, tries = 0;
+  function embed(note) {
+    holder.innerHTML = '<iframe allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/' +
+      encodeURIComponent(id) + "?autoplay=1&start=" + Math.floor(resumeAt) + '"></iframe>' + (note ? '<p class="small">' + note + "</p>" : "");
+  }
+  function play() {
+    if (tries >= INSTANCES.length) { embed("The ad-free servers couldn't play this one, so it's YouTube's own player."); return; }
+    const instance = INSTANCES[index];
+    holder.innerHTML = '<video controls autoplay playsinline src="' + instance + "/latest_version?id=" + encodeURIComponent(id) + '&itag=18&local=true"></video>' +
+      '<p class="small">Playing through ' + new URL(instance).hostname + ' · <button class="linkbtn" id="nextServer">try another server</button> · <button class="linkbtn" id="useEmbed">use YouTube\'s player</button></p>';
+    const el = holder.querySelector("video");
+    el.addEventListener("loadedmetadata", () => { if (resumeAt > 5 && resumeAt < el.duration - 10) el.currentTime = resumeAt; }, { once: true });
+    el.addEventListener("error", next, { once: true });
+    let lastSaved = 0;
+    el.addEventListener("timeupdate", () => {
+      if (video && Math.abs(el.currentTime - lastSaved) > 10) { lastSaved = el.currentTime; remember(video, el.currentTime); }
+    });
+    document.getElementById("nextServer").onclick = next;
+    document.getElementById("useEmbed").onclick = () => embed("");
+  }
+  function next() { tries++; index = (index + 1) % INSTANCES.length; play(); }
+  play();
+}
+
+// ---------- routing ----------
+function route() {
+  const hash = location.hash.replace(/^#/, "") || "/";
+  const [path, query] = hash.split("?");
+  const params = new URLSearchParams(query || "");
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === (path.slice(1) || "home")));
+  document.title = "Playlet";
+  window.scrollTo(0, 0);
+  if (path === "/watch") return watch(params.get("v") || "");
+  if (path === "/search") { document.getElementById("searchBox").value = params.get("q") || ""; return search(params.get("q") || ""); }
+  if (path === "/subscriptions") return subscriptions();
+  if (path === "/history") return historyPage();
+  if (path === "/channel") return channel(params.get("id") || "");
+  return home();
+}
+document.getElementById("searchForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const q = document.getElementById("searchBox").value.trim();
+  if (q) location.hash = "#/search?q=" + encodeURIComponent(q);
+});
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
