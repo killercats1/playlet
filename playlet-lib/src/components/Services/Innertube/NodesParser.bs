@@ -1403,12 +1403,17 @@ namespace Innertube
             authorId = context.currentAuthorId
         end if
 
+        shortTitle = ValidString(ObjectUtils.Dig(nodeData, ["overlayMetadata", "primaryText", "content"]))
+        if shortTitle = ""
+            shortTitle = ShortTitleFromLabel(nodeData["accessibilityText"])
+        end if
+
         video = {
             "type": "video"
             "videoId": videoId
             "author": author
             "authorId": authorId
-            "title": ObjectUtils.Dig(nodeData, ["overlayMetadata", "primaryText", "content"])
+            "title": shortTitle
             "viewCountText": ObjectUtils.Dig(nodeData, ["overlayMetadata", "secondaryText", "content"])
             "videoThumbnails": videoThumbnails
             "isShort": true
@@ -1660,6 +1665,13 @@ namespace Innertube
                     exit for
                 end if
             end for
+        end if
+        ' YouTube moves the Short's title around: where videos keep theirs, else the spoken label
+        if title = ""
+            title = ParseText(ObjectUtils.Dig(nodeData, ["metadata", "tileMetadataRenderer", "title"]))
+        end if
+        if title = ""
+            title = ShortTitleFromLabel(ObjectUtils.Dig(nodeData, ["accessibility", "accessibilityData", "label"]))
         end if
 
         video = {
@@ -2240,6 +2252,22 @@ namespace Innertube
     ' YouTube's "Not interested" / "Don't recommend channel" feedback tokens from an item's menu (the TV
     ' long-press menu, the web overflow menu), for Playlet's options menu. The menu labels pick them (English);
     ' when no label matches, the first token is taken as "Not interested".
+    ' A Short's title from its spoken (accessibility) label, e.g. "Cat does a flip, 1.2 million views - play Short"
+    ' -> "Cat does a flip". "" when there's no label.
+    function ShortTitleFromLabel(label as dynamic) as string
+        label = ValidString(label).Trim()
+        if label = ""
+            return ""
+        end if
+        for each separator in [" - play Short", ", ", " - "]
+            position = label.InStr(separator)
+            if position > 0
+                label = label.Left(position)
+            end if
+        end for
+        return label.Trim()
+    end function
+
     ' Called for every video added to a feed: Not interested tokens, and a members-only mark (feeds can hide those).
     function AnnotateFeedItem(item as object, nodeData as object) as void
         AddFeedbackTokens(item, nodeData)
