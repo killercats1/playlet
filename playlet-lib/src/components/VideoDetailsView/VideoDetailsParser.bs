@@ -89,6 +89,7 @@ namespace VideoDetailsParser
             subscribersText: ""
             description: ""
             comments: []
+            commentsStatus: ""
         }
     end function
 
@@ -159,14 +160,30 @@ namespace VideoDetailsParser
     function CommentsToken(payload as object) as string
         contents = ObjectUtils.Dig(payload, ["contents", "twoColumnWatchNextResults", "results", "results", "contents"])
         if not IsArray(contents)
-            return ""
+            contents = []
         end if
         for each item in contents
             section = ObjectUtils.Dig(item, ["itemSectionRenderer"])
             if IsAssociativeArray(section) and ValidString(section["sectionIdentifier"]) = "comment-item-section"
-                return ValidString(VideoDetailsParser.FindKey(VideoDetailsParser.FindKey(section, "continuationCommand", 10), "token", 2))
+                token = ValidString(VideoDetailsParser.FindKey(VideoDetailsParser.FindKey(section, "continuationCommand", 10), "token", 2))
+                if token <> ""
+                    return token
+                end if
             end if
         end for
+        ' or the comments panel (engagement panels) some watch pages use instead
+        panels = payload["engagementPanels"]
+        if IsArray(panels)
+            for each panel in panels
+                renderer = ObjectUtils.Dig(panel, ["engagementPanelSectionListRenderer"])
+                if IsAssociativeArray(renderer) and LCase(ValidString(renderer["panelIdentifier"])).InStr("comment") <> -1
+                    token = ValidString(VideoDetailsParser.FindKey(VideoDetailsParser.FindKey(renderer["content"], "continuationCommand", 14), "token", 2))
+                    if token <> ""
+                        return token
+                    end if
+                end if
+            end for
+        end if
         return ""
     end function
 

@@ -27,7 +27,9 @@ function ExecuteJob() as void
             JobError("Failed to load video details")
             return
         end if
-        JobSuccessData({ details: VideoDetailsParser.FromInvidious(video) })
+        details = VideoDetailsParser.FromInvidious(video)
+        details.commentsStatus = "unavailable"
+        JobSuccessData({ details: details })
         return
     end if
 
@@ -48,6 +50,7 @@ function ExecuteJob() as void
 
     ' the top comments: one more request, with the watch page's comments token
     token = VideoDetailsParser.CommentsToken(payload)
+    details.commentsStatus = "none"
     if token <> ""
         commentsRequest = Innertube.CreateNextRequest({ "continuation": token })
         commentsRequest.Cancellation(cancellation)
@@ -58,6 +61,9 @@ function ExecuteJob() as void
         end if
         if commentsResponse.IsSuccess()
             details.comments = VideoDetailsParser.ParseComments(commentsResponse.Json())
+            details.commentsStatus = "ok"
+        else
+            details.commentsStatus = "failed"
         end if
     end if
 

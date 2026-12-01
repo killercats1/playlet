@@ -1704,5 +1704,25 @@
         <source>Comments</source>
         <translation>Comments</translation>
     </message>
+    <message>
+        <source>No comments to show</source>
+        <translation>No comments to show</translation>
+    </message>
+    <message>
+        <source>Couldn't load comments</source>
+        <translation>Couldn&apos;t load comments</translation>
+    </message>
+    <message>
+        <source>Comments aren't available with this backend</source>
+        <translation>Comments aren&apos;t available with this backend</translation>
+    </message>
+    <message>
+        <source>Loading comments...</source>
+        <translation>Loading comments...</translation>
+    </message>
+    <message>
+        <source>Scan to watch on your phone</source>
+        <translation>Scan to watch on your phone</translation>
+    </message>
 </context>
 </TS>

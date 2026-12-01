@@ -516,6 +516,11 @@ namespace Locale
     enum VideoDetails
         Likes = "%1 likes"
         Comments = "Comments"
+        NoComments = "No comments to show"
+        CommentsFailed = "Couldn't load comments"
+        CommentsUnavailable = "Comments aren't available with this backend"
+        LoadingComments = "Loading comments..."
+        ScanToWatch = "Scan to watch on your phone"
     end enum
 
     @locale

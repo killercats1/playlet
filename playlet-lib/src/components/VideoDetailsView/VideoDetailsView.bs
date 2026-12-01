@@ -19,6 +19,9 @@ function Init()
     m.statsLabel = m.top.findNode("statsLabel")
     m.likesLabel = m.top.findNode("likesLabel")
     m.descriptionLabel = m.top.findNode("descriptionLabel")
+    m.commentsText = m.top.findNode("commentsText")
+    m.commentsHeading = m.top.findNode("commentsHeading")
+    m.phoneQr = m.top.findNode("phoneQr")
     m.playButton = m.top.findNode("playButton")
     m.channelButton = m.top.findNode("channelButton")
     m.watchLaterButton = m.top.findNode("watchLaterButton")
@@ -69,6 +72,12 @@ function OnFocusChange() as void
     NodeSetFocus(m.playButton, true)
 end function
 
+function SetPhoneQr(videoId as string) as void
+    if videoId <> ""
+        m.phoneQr.text = "https://youtu.be/" + videoId
+    end if
+end function
+
 function OnContentSet() as void
     content = m.top.content
     if content = invalid
@@ -76,6 +85,7 @@ function OnContentSet() as void
     end if
 
     m.thumbnail.uri = content.thumbnail
+    SetPhoneQr(ValidString(content.videoId))
     m.titleLabel.text = content.title
     m.authorLabel.text = content.author
     stats = []
@@ -132,8 +142,9 @@ function OnDetailsJobDone(event as object) as void
     if details.likesText <> ""
         m.likesLabel.text = Tr(Locale.VideoDetails.Likes).Replace("%1", details.likesText)
     end if
-    m.descriptionLabel.text = DescriptionWithComments(details)
-    m.descriptionLabel.focusable = true
+    m.descriptionLabel.text = details.description
+    m.descriptionLabel.focusable = details.description <> ""
+    ShowComments(details)
     if details.authorId <> ""
         SetAuthorId(details.authorId)
     end if
@@ -276,16 +287,28 @@ function OnChannelSelected() as void
 end function
 
 function OnKeyEvent(key as string, press as boolean) as boolean
-    ' the description/comments box: Down from the buttons scrolls into it, Up at its top or Back returns
-    if press and m.descriptionLabel.hasFocus()
+    ' the description and comments boxes: Down from the buttons into them, Left/Right between them, Up/Back back
+    inBox = m.descriptionLabel.hasFocus() or m.commentsText.hasFocus()
+    if press and inBox
         if key = RemoteKeys.Back or key = RemoteKeys.Up
             NodeSetFocus(m.playButton, true)
             return true
+        else if key = RemoteKeys.Right and m.descriptionLabel.hasFocus() and m.commentsText.focusable
+            NodeSetFocus(m.commentsText, true)
+            return true
+        else if key = RemoteKeys.Left and m.commentsText.hasFocus() and m.descriptionLabel.focusable
+            NodeSetFocus(m.descriptionLabel, true)
+            return true
         end if
     end if
-    if press and key = RemoteKeys.Down and m.descriptionLabel.text <> "" and not m.descriptionLabel.hasFocus()
-        NodeSetFocus(m.descriptionLabel, true)
-        return true
+    if press and key = RemoteKeys.Down and not inBox
+        if m.descriptionLabel.focusable
+            NodeSetFocus(m.descriptionLabel, true)
+            return true
+        else if m.commentsText.focusable
+            NodeSetFocus(m.commentsText, true)
+            return true
+        end if
     end if
     if NavigationKeyHandler(key, press).handled
         return true
@@ -297,24 +320,33 @@ function OnKeyEvent(key as string, press as boolean) as boolean
     return false
 end function
 
-' The description, then the top comments.
-function DescriptionWithComments(details as object) as string
-    parts = []
-    if details.description <> ""
-        parts.Push(details.description)
-    end if
-    if IsArray(details.comments) and details.comments.Count() > 0
-        lines = [Tr(Locale.VideoDetails.Comments)]
-        for each comment in details.comments
+' The comments box: the top comments, or why there are none.
+function ShowComments(details as object) as void
+    status = ValidString(details.commentsStatus)
+    comments = details.comments
+    if IsArray(comments) and comments.Count() > 0
+        m.commentsHeading.text = Tr(Locale.VideoDetails.Comments)
+        entries = []
+        for each comment in comments
             heading = comment.author
             if comment.likes <> "" and comment.likes <> "0"
                 heading += "  •  " + Tr(Locale.VideoDetails.Likes).Replace("%1", comment.likes)
             end if
-            lines.Push(heading + Chr(10) + comment.body)
+            entries.Push(heading + Chr(10) + comment.body)
         end for
-        parts.Push(lines.Join(Chr(10) + Chr(10)))
+        m.commentsText.text = entries.Join(Chr(10) + Chr(10))
+        m.commentsText.focusable = true
+        return
     end if
-    return parts.Join(Chr(10) + Chr(10) + "────────" + Chr(10) + Chr(10))
+    m.commentsText.text = ""
+    m.commentsText.focusable = false
+    if status = "failed"
+        m.commentsHeading.text = Tr(Locale.VideoDetails.CommentsFailed)
+    else if status = "unavailable"
+        m.commentsHeading.text = Tr(Locale.VideoDetails.CommentsUnavailable)
+    else
+        m.commentsHeading.text = Tr(Locale.VideoDetails.NoComments)
+    end if
 end function
 
 function Close() as void
