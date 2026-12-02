@@ -639,42 +639,50 @@ namespace Http
                     end for
                 end if
             end if
+            ' (no "continue for" after the inner loop: on the TV that crashed the numeric loop it was meant for,
+            ' with "FOR EACH value is not an object", and every Home/Music shelf row failed)
             for i = firstIndex to feeds.Count() - 1
                 feed = feeds[i]
-                if not IsAssociativeArray(feed) or not IsArray(feed.items)
-                    continue for
-                end if
-                items = []
-                onlyShorts = true
-                for each item in feed.items
-                    if not IsAssociativeArray(item)
-                        continue for
+                if IsAssociativeArray(feed) and IsArray(feed.items)
+                    shelf = m.ShelfFrom(feed, seen, topic)
+                    if shelf <> invalid
+                        shelves.Push(shelf)
                     end if
-                    key = m.FeedItemKey(item)
-                    if key <> ""
-                        if seen.DoesExist(key)
-                            continue for
-                        end if
-                        seen[key] = true
-                    end if
-                    if item.isShort <> true
-                        onlyShorts = false
-                    end if
-                    items.Push(item)
-                end for
-                if onlyShorts or m.IsGeneralShelf(ValidString(feed.title), topic)
-                    continue for
                 end if
-                shelf = m.CleanFeed({ "title": ValidString(feed.title), "items": items }, true)
-                if shelf.items.Count() < 3
-                    continue for
-                end if
-                if IsString(feed.continuation) and feed.continuation <> ""
-                    shelf["continuation"] = feed.continuation
-                end if
-                shelves.Push(shelf)
             end for
             return shelves
+        end function
+
+        ' One shelf for the rows, or invalid when it shouldn't be one (only Shorts, a general shelf, too little left).
+        ' seen: the videos already used by earlier shelves.
+        function ShelfFrom(feed as object, seen as object, topic as string) as dynamic
+            items = []
+            onlyShorts = true
+            for each item in feed.items
+                if IsAssociativeArray(item)
+                    key = m.FeedItemKey(item)
+                    if key = "" or not seen.DoesExist(key)
+                        if key <> ""
+                            seen[key] = true
+                        end if
+                        if item.isShort <> true
+                            onlyShorts = false
+                        end if
+                        items.Push(item)
+                    end if
+                end if
+            end for
+            if onlyShorts or m.IsGeneralShelf(ValidString(feed.title), topic)
+                return invalid
+            end if
+            shelf = m.CleanFeed({ "title": ValidString(feed.title), "items": items }, true)
+            if shelf.items.Count() < 3
+                return invalid
+            end if
+            if IsString(feed.continuation) and feed.continuation <> ""
+                shelf["continuation"] = feed.continuation
+            end if
+            return shelf
         end function
 
         ' Shelves for everyone rather than for this account (Trending, Live, News, Gaming...) on Home, or shelves of
