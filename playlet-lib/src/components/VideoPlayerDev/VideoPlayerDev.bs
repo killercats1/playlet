@@ -43,6 +43,7 @@ end enum
 ' one component scope; this file is shared with the test mock (tests/VideoPlayerDevMock).
 function Initialize()
     m.top.notificationInterval = 1
+    m.top.seekMode = "accurate"
 
     m.transport = new TransportController.Controller()
     m.playbackTelemetry = new PlaybackTelemetry.Recorder({
@@ -105,6 +106,10 @@ function Initialize()
     m.subscribeJob = invalid
     m.subscriptionStatusFetched = false
     m.likeStatusFetched = false
+    ' the video's chapters, read once when its info arrives (the full info is large to copy on every tick)
+    m.videoChapters = invalid
+    ' whether Playlet changed the device's playback speed (at normal speed it's left alone otherwise)
+    m.speedTouched = false
     ' the autoplay countdown dialog while it shows
     m.upNextDialog = invalid
     m.countdownTimer = invalid
@@ -359,16 +364,11 @@ end function
 
 ' The title of the video's chapter at ms, "" when it has no chapters.
 function YouTubeChapterAt(ms as integer) as string
-    content = m.top.content
-    if content = invalid or not content.hasField("metadata") or not IsAssociativeArray(content.metadata)
-        return ""
-    end if
-    videoChapters = content.metadata.chapters
-    if not IsArray(videoChapters)
+    if not IsArray(m.videoChapters)
         return ""
     end if
     title = ""
-    for each chapter in videoChapters
+    for each chapter in m.videoChapters
         if chapter.startMs > ms
             exit for
         end if
@@ -980,8 +980,13 @@ function ApplyPlaybackSpeed() as void
     if content <> invalid and content.Live = true
         speed = 1.0
     end if
+    ' at normal speed, never touch the device's speed unless Playlet changed it before
+    if Abs(speed - 1.0) < 0.01 and not m.speedTouched
+        return
+    end if
     if Abs(ValidFloat(m.top.playbackSpeed) - speed) > 0.01
         m.top.playbackSpeed = speed
+        m.speedTouched = true
     end if
 end function
 
@@ -1882,10 +1887,15 @@ function OnVideoContentJobDone(event as object) as void
     SeekToInitialPosition(content)
     PlayAfterPreviousPlayerHasStopped()
     MarkVideoWatched(content.videoId, metadata.playbackTrackingUrls, metadata.cpn)
+    if IsArray(metadata.chapters)
+        m.videoChapters = metadata.chapters
+    else
+        m.videoChapters = invalid
+    end if
 end function
 
-' The coordinator-owned SB job callback (node scope). Hands the result to the controller (it stores segments +
-' sets seekMode), then pushes the bar tint fields when segments exist.
+' The coordinator-owned SB job callback (node scope). Hands the result to the controller (it stores segments),
+' then pushes the bar tint fields when segments exist.
 function OnSponsorBlockSegmentsJobDone(event as object) as void
     JobSystem.UnobserveCallback(event.getRoSGNode())
     m.sponsorBlockSegmentsJob = invalid
