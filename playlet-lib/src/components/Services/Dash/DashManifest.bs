@@ -355,7 +355,7 @@ class DashManifest
         return { audio: audioGroups, video: videoGroups }
     end function
 
-'' Drops video streams bigger than a 4K screen in either direction (wider than 3840 or taller than 2160).
+    ' Drops video streams bigger than a 4K screen in either direction (wider than 3840 or taller than 2160).
     ' Vertical Shorts come in "1440p" = 1440x2560; on the TV the player then rejected the whole manifest
     ' ("bad:extra:err_clip_idx:0", category mediaplayer) and the Short didn't play at all. Streams of unknown size
     ' are kept; if nothing would be left, nothing is dropped.
