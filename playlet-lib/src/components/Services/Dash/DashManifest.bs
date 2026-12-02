@@ -58,7 +58,7 @@ class DashManifest
 
         groupings = m.CreateFormatGroupings(adaptiveFormats, metadata.isPostLiveDvr, isLive)
         audioGroups = groupings.audio
-        videoGroups = groupings.video
+        videoGroups = m.FilterOversizedVideo(groupings.video)
 
         filteredVideoGroups = m.FilterVideoGroups(videoGroups, qualityFilter)
         ' The player skips video sets it can't play (webm container, undecodable codec).
@@ -353,6 +353,31 @@ class DashManifest
         end for
 
         return { audio: audioGroups, video: videoGroups }
+    end function
+
+'' Drops video streams bigger than a 4K screen in either direction (wider than 3840 or taller than 2160).
+    ' Vertical Shorts come in "1440p" = 1440x2560; on the TV the player then rejected the whole manifest
+    ' ("bad:extra:err_clip_idx:0", category mediaplayer) and the Short didn't play at all. Streams of unknown size
+    ' are kept; if nothing would be left, nothing is dropped.
+    function FilterOversizedVideo(videoGroups as object) as object
+        filteredGroups = []
+        for each group in videoGroups
+            kept = []
+            for each stream in group
+                width = ValidInt(stream.width)
+                height = ValidInt(stream.height)
+                if width <= 3840 and height <= 2160
+                    kept.Push(stream)
+                end if
+            end for
+            if kept.Count() > 0
+                filteredGroups.Push(kept)
+            end if
+        end for
+        if filteredGroups.Count() = 0
+            return videoGroups
+        end if
+        return filteredGroups
     end function
 
     function FilterVideoGroups(videoGroups as object, qualityFilter as object) as object
