@@ -1724,5 +1724,21 @@
         <source>Scan to watch on your phone</source>
         <translation>Scan to watch on your phone</translation>
     </message>
+    <message>
+        <source>Run self-test</source>
+        <translation>Run self-test</translation>
+    </message>
+    <message>
+        <source>Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.</source>
+        <translation>Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.</translation>
+    </message>
+    <message>
+        <source>Testing... (up to a minute)</source>
+        <translation>Testing... (up to a minute)</translation>
+    </message>
+    <message>
+        <source>Self-test results</source>
+        <translation>Self-test results</translation>
+    </message>
 </context>
 </TS>

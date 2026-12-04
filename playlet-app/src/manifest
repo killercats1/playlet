@@ -2,7 +2,7 @@ title=Playlet
 
 # Do not update version manually, it is auto updated from package.json
 major_version=3
-minor_version=15
+minor_version=16
 build_version=00022
 
 rsg_version=1.3

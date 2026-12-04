@@ -1,0 +1,58 @@
+import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/components/JobSystem/Jobs.bs"
+import "pkg:/components/JobSystem/JobSystem.bs"
+import "pkg:/source/utils/FocusManagement.bs"
+import "pkg:/source/utils/Locale.bs"
+
+' Settings button: runs SelfTestJob and shows its results, one line per check.
+function Init()
+    m.top.focusable = true
+    m.top.itemSpacings = [8]
+    m.button = m.top.findNode("Button")
+    m.button.observeField("buttonSelected", FuncName(OnButtonSelected))
+    m.running = false
+end function
+
+function OnFocusChange() as void
+    if not m.top.focus
+        return
+    end if
+    NodeSetFocus(m.button, true)
+end function
+
+function BindPreference(_preferences as object, _key as string)
+    ' Do nothing
+end function
+
+function OnButtonSelected() as void
+    if m.running
+        return
+    end if
+    m.running = true
+    m.buttonText = m.button.text
+    m.button.text = Tr(Locale.Settings.SelfTestRunning)
+    scene = m.top.getScene()
+    JobSystem.QueueJob(scene.findNode("JobQueue"), Jobs.SelfTestJob, {
+        profilesService: scene.findNode("ProfilesService")
+        innertube: scene.findNode("Innertube")
+        loungeService: scene.findNode("LoungeService")
+    }, JobSystem.CreateCallback(OnSelfTestDone))
+end function
+
+function OnSelfTestDone(event as object) as void
+    JobSystem.UnobserveCallback(event.getRoSGNode())
+    m.running = false
+    m.button.text = m.buttonText
+    info = event.getInfo()
+    message = ""
+    if info.success = true and IsAssociativeArray(info.data) and IsArray(info.data.lines)
+        message = info.data.lines.Join(`\n`)
+    else
+        message = "The self-test itself failed: " + ValidString(info.error)
+    end if
+    DialogUtils.ShowDialogEx({
+        title: Tr(Locale.Settings.SelfTestResults)
+        message: message
+        large: true
+    })
+end function

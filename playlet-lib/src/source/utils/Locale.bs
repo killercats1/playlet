@@ -348,6 +348,10 @@ namespace Locale
         AutoplayCountdownDescription = "Before autoplay starts a related video, show what's up next for a few seconds so you can cancel."
         RememberSpeed = "Remember playback speed"
         RememberSpeedDescription = "Start at the speed you last picked with the player's Speed button, also after Playlet restarts."
+        SelfTest = "Run self-test"
+        SelfTestDescription = "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken."
+        SelfTestRunning = "Testing... (up to a minute)"
+        SelfTestResults = "Self-test results"
     end enum
 
     @locale

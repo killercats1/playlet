@@ -1,0 +1,169 @@
+import "pkg:/components/ContentNode/ProfileContentAuthTokenUtils.bs"
+import "pkg:/components/Services/ApplicationInfo/LibManifestUtils.bs"
+import "pkg:/components/Services/Dash/DashManifest.bs"
+import "pkg:/components/Services/Innertube/InnertubeService.bs"
+import "pkg:/components/Services/Invidious/InvidiousService.bs"
+
+' Settings > Run self-test: Playlet checks itself on the TV, the way the screens and the player do, and returns
+' one line per check ("OK" / "FAIL" + a short reason) for the results box. Each check is on its own, so one
+' failing (or crashing) doesn't stop the others. input: { profilesService, innertube, loungeService }
+@job("SelfTestJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    lines = ["Playlet " + LibManifestUtils.GetLibVersion()]
+    options = {}
+
+    ' 1. sign-in
+    try
+        profile = invalid
+        if input.profilesService <> invalid
+            profile = input.profilesService.currentProfile
+        end if
+        if profile = invalid
+            lines.Push("FAIL  Sign-in: not signed in (Profile tab)")
+        else if profile.type <> "youtube"
+            lines.Push("OK    Sign-in: Invidious profile")
+        else
+            auth = ProfileContentAuthTokenUtils.EnsureFreshAccessToken(profile)
+            if auth.state = ProfileContentAuthTokenUtils.AccessTokenState.Ok
+                options.accessToken = auth.token
+                if not StringUtils.IsNullOrEmpty(auth.activeIdentifyToken)
+                    options.onBehalfOfUser = auth.activeIdentifyToken
+                end if
+                options.profileNode = profile
+                options.profilesService = input.profilesService
+                lines.Push("OK    Sign-in: YouTube account")
+            else
+                lines.Push("FAIL  Sign-in: " + ValidString(auth.state) + " (sign in again on the Profile tab)")
+            end if
+        end if
+    catch error
+        lines.Push("FAIL  Sign-in: crashed: " + ValidString(error.message))
+    end try
+
+    sessionData = invalid
+    if input.innertube <> invalid
+        sessionData = input.innertube.sessionData
+    end if
+    if IsAssociativeArray(sessionData)
+        options.visitorData = sessionData.visitorData
+        options.livingRoomPoTokenId = sessionData.livingRoomPoTokenId
+    end if
+    if input.loungeService <> invalid
+        options.credentialTransferToken = input.loungeService.credentialTransferToken
+    end if
+
+    ' 2. feeds (and a video and a Short from Home for the playback checks)
+    videoId = ""
+    shortId = ""
+    if options.accessToken <> invalid
+        try
+            home = InnertubeService.GetHome({ accessToken: options.accessToken, onBehalfOfUser: options.onBehalfOfUser, disableShorts: false })
+            lines.Push(FeedLine("Home", home))
+            if IsArray(home.feeds)
+                for each feed in home.feeds
+                    if IsAssociativeArray(feed) and IsArray(feed.items)
+                        for each item in feed.items
+                            if IsAssociativeArray(item) and IsString(item.videoId) and item.videoId <> ""
+                                if item.isShort = true
+                                    if shortId = ""
+                                        shortId = item.videoId
+                                    end if
+                                else if videoId = "" and item.liveNow <> true
+                                    videoId = item.videoId
+                                end if
+                            end if
+                        end for
+                    end if
+                end for
+            end if
+        catch error
+            lines.Push("FAIL  Home: crashed: " + ValidString(error.message))
+        end try
+        try
+            lines.Push(FeedLine("Subscriptions", InnertubeService.GetSubscriptions({ accessToken: options.accessToken, onBehalfOfUser: options.onBehalfOfUser })))
+        catch error
+            lines.Push("FAIL  Subscriptions: crashed: " + ValidString(error.message))
+        end try
+    else
+        lines.Push("SKIP  Home and Subscriptions: need a YouTube sign-in")
+    end if
+    try
+        lines.Push(FeedLine("Search", InnertubeService.Search("music", {})))
+    catch error
+        lines.Push("FAIL  Search: crashed: " + ValidString(error.message))
+    end try
+
+    ' 3. playback: the stream info and the stream list the player would get
+    if videoId = ""
+        videoId = "dQw4w9WgXcQ"
+    end if
+    lines.Push(PlaybackLine("Video", videoId, options))
+    if shortId <> ""
+        lines.Push(PlaybackLine("Short", shortId, options))
+    else
+        lines.Push("SKIP  Short: none on Home")
+    end if
+
+    JobSuccessData({ lines: lines })
+end function
+
+function FeedLine(name as string, result as dynamic) as string
+    if not IsAssociativeArray(result)
+        return "FAIL  " + name + ": no answer"
+    end if
+    if result.error <> invalid
+        return "FAIL  " + name + ": " + Left(ValidString(result.error), 80)
+    end if
+    count = 0
+    if IsArray(result.feeds)
+        for each feed in result.feeds
+            if IsAssociativeArray(feed) and IsArray(feed.items)
+                count += feed.items.Count()
+            end if
+        end for
+    else if IsArray(result.items)
+        count = result.items.Count()
+    end if
+    if count = 0
+        return "FAIL  " + name + ": empty"
+    end if
+    return "OK    " + name + ": " + count.ToStr() + " items"
+end function
+
+' Stream info like the player loads it, then the DASH manifest the player would get: it must have a video
+' stream and none taller than 4K (the Shorts error -3).
+function PlaybackLine(name as string, videoId as string, baseOptions as object) as string
+    try
+        metadataOptions = {}
+        metadataOptions.Append(baseOptions)
+        metadata = InnertubeService.GetVideoMetadata(videoId, metadataOptions)
+        if not IsAssociativeArray(metadata)
+            return "FAIL  " + name + " " + videoId + ": no stream info"
+        end if
+        if metadata.error <> invalid
+            return "FAIL  " + name + " " + videoId + ": " + Left(ValidString(metadata.error), 80)
+        end if
+        if not IsArray(metadata.adaptiveFormats) or metadata.adaptiveFormats.Count() = 0
+            return "FAIL  " + name + " " + videoId + ": no streams from YouTube"
+        end if
+        manifest = new DashManifest("")
+        xml = ValidString(manifest.FromVideoMetadata(metadata, {}, false))
+        representations = CreateObject("roRegex", "<Representation", "").MatchAll(xml).Count()
+        if representations = 0
+            return "FAIL  " + name + " " + videoId + ": empty stream list"
+        end if
+        maxHeight = 0
+        for each match in CreateObject("roRegex", "height=" + Chr(34) + "(\d+)" + Chr(34), "").MatchAll(xml)
+            if match[1].ToInt() > maxHeight
+                maxHeight = match[1].ToInt()
+            end if
+        end for
+        if maxHeight > 2160
+            return "FAIL  " + name + " " + videoId + ": a stream is " + maxHeight.ToStr() + "p tall (too big for the TV)"
+        end if
+        return "OK    " + name + " " + videoId + ": " + representations.ToStr() + " streams, up to " + maxHeight.ToStr() + "p"
+    catch error
+        return "FAIL  " + name + " " + videoId + ": crashed: " + ValidString(error.message)
+    end try
+end function
