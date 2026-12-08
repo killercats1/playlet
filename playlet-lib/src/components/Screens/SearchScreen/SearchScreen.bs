@@ -75,7 +75,8 @@ function OnNodeReady()
     SetNavigation(m.suggestions, RemoteKeys.Up, m.filtersButton)
     SetNavigation(m.keyboard, RemoteKeys.Up, m.filtersButton)
 
-    m.currentNavigtionNode = m.suggestions
+    ' Search opens on the keyboard (not the recent searches), so what's typed starts empty
+    m.currentNavigtionNode = m.keyboard
     ' Trigger suggestions
     OnTextChange()
 end function
@@ -161,6 +162,8 @@ end function
 function OnSearchButtonSelected()
     selected = m.suggestions.buttonSelected
     text = m.suggestions.buttons[selected]
+    ' the picked search goes in the box (to change it), only now: passing over the list leaves the box alone
+    m.keyboard.text = text
     SearchHistoryUtils.Save(m.preferences, text)
     Search(text)
 end function
@@ -176,12 +179,6 @@ function OnSearchButtonFocused() as void
         m.suggestions.focusButton = 0
     end if
 
-    selected = m.suggestions.buttonFocused
-    if selected >= m.suggestions.buttons.Count() or selected < 0
-        return
-    end if
-    text = m.suggestions.buttons[selected]
-    m.keyboard.text = text
 end function
 
 function OnFiltersChange()
@@ -317,7 +314,7 @@ function OnKeyEvent(key as string, press as boolean) as boolean
     if navigation.handled
         m.currentNavigtionNode = navigation.node
         if m.currentNavigtionNode.isSameNode(m.navBar)
-            m.currentNavigtionNode = m.suggestions
+            m.currentNavigtionNode = m.keyboard
         end if
         if m.currentNavigtionNode.isSameNode(m.suggestions)
             OnSearchButtonFocused()
