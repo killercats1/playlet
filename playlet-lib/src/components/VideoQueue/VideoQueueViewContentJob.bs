@@ -69,6 +69,10 @@ end function
 
 function LoadVideoDetail(videoNode as object, service as object, instance as string, requestOptions as object, backend as string) as boolean
     videoId = videoNode.videoId
+    ' Spotify songs already have their title and picture, and aren't YouTube ids yet
+    if ValidString(videoId).StartsWith("sp_")
+        return true
+    end if
 
     if backend = "playlet" or instance = Invidious.PLAYLET_BUILT_IN_INSTANCE
         requestOptions["retry"] = false

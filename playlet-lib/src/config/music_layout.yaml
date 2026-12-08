@@ -1,6 +1,46 @@
-# Rows of the Music tab in the side bar, like YouTube's Music page: the shelves of the account's TV Music page
-# (Mixed for you, New releases, ... with YouTube's titles; "expandRows" makes one row per shelf, rows without a
-# shelf go away), then YouTube's own Music channel. Without a YouTube sign-in only the channel rows show.
+# Rows of the Music tab in the side bar. Spotify first (Settings > Spotify connects it; songs play from YouTube,
+# see SpotifyService.bs): without Spotify only a "Connect Spotify" tile shows and the other Spotify rows go away.
+- title: Your Spotify playlists
+  id: spotify_playlists
+  feedSources:
+    - id: spotify_playlists
+      title: Your Spotify playlists
+      apiType: Invidious
+      endpoint: spotify_rows
+      queryParams:
+        kind: playlists
+
+- title: Liked Songs
+  id: spotify_liked
+  feedSources:
+    - id: spotify_liked
+      title: Liked Songs
+      apiType: Invidious
+      endpoint: spotify_rows
+      queryParams:
+        kind: liked
+
+- title: Recently played on Spotify
+  id: spotify_recent
+  feedSources:
+    - id: spotify_recent
+      title: Recently played on Spotify
+      apiType: Invidious
+      endpoint: spotify_rows
+      queryParams:
+        kind: recent
+
+- title: Your top songs on Spotify
+  id: spotify_top
+  feedSources:
+    - id: spotify_top
+      title: Your top songs on Spotify
+      apiType: Invidious
+      endpoint: spotify_rows
+      queryParams:
+        kind: top
+
+# Then YouTube's music: the shelves of the account's TV Music page
 - title: Music for you
   id: music_shelves
   expandRows: 8

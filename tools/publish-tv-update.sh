@@ -26,12 +26,16 @@ trap cleanup EXIT
 git branch -D tv-updates-publish >/dev/null 2>&1 || true
 git worktree add --detach "$work" >/dev/null
 cp "$zip" "$work/playlet-lib.zip.new"
+# the Spotify sign-in relay page (GitHub Pages serves this branch: https://killercats1.github.io/playlet/spotify.html)
+cp tools/tv-updates-pages/spotify.html "$work/spotify.html.new"
 (
     cd "$work"
     git checkout -q --orphan tv-updates-publish
     git rm -rq --cached . >/dev/null 2>&1 || true
-    find . -mindepth 1 -maxdepth 1 ! -name .git ! -name playlet-lib.zip.new -exec rm -rf {} +
+    find . -mindepth 1 -maxdepth 1 ! -name .git ! -name playlet-lib.zip.new ! -name spotify.html.new -exec rm -rf {} +
     mv playlet-lib.zip.new playlet-lib.zip
+    mv spotify.html.new spotify.html
+    touch .nojekyll
     cat > README.md <<README
 # Playlet TV updates
 
@@ -39,8 +43,11 @@ The latest build of this fork's app code (playlet-lib), version ${version}, from
 TVs with this fork installed download playlet-lib.zip from here every time Playlet starts, and fall
 back to the copy inside the installed app when it can't be downloaded. Published by
 tools/publish-tv-update.sh; each publish replaces this branch.
+
+spotify.html is the page Spotify sends the phone back to after the Spotify sign-in (Settings > Spotify on
+the TV); GitHub Pages serves it from this branch, and it sends the phone on to the TV.
 README
-    git add playlet-lib.zip README.md
+    git add playlet-lib.zip README.md spotify.html .nojekyll
     git commit -qm "TV update ${version} (${sha})"
     git push -f origin HEAD:tv-updates
 )

@@ -242,6 +242,12 @@ auth_music_recommended:
   url: /api/v1/auth/music_recommended
   authenticated: true
 
+# Implemented only by Playlet itself, whatever the backend: the Spotify rows of the Music tab (kind: playlists,
+# liked, recent, top). See SpotifyRouter.bs.
+spotify_rows:
+  title: Spotify
+  url: http://127.0.0.1:8888/spotify/api/rows
+
 # Recommended is not a thing for Invidious, but we can use
 # /api/v1/popular?recommended=true and handle it in Playlet
 # backend. Invidious will just ignore the query param.

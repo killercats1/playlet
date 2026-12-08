@@ -2,6 +2,7 @@ import "pkg:/components/ContentNode/ProfileContentAuthTokenUtils.bs"
 import "pkg:/components/Dialog/DialogUtils.bs"
 import "pkg:/components/Services/Innertube/InnertubeService.bs"
 import "pkg:/components/Services/Invidious/InvidiousService.bs"
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
 import "pkg:/source/utils/CancellationUtils.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/MessagePortUtils.bs"
@@ -41,6 +42,21 @@ function ExecuteJob() as void
     if StringUtils.IsNullOrEmpty(contentNode.videoId)
         JobError("Can't load video information: videoId is missing")
         return
+    end if
+
+    ' a Spotify song: play the same song from YouTube
+    if Spotify.IsTrackVideoId(contentNode.videoId)
+        hints = { title: contentNode.title, author: contentNode._author, lengthSeconds: contentNode.lengthSeconds }
+        youTubeId = Spotify.ResolveVideoId(contentNode.videoId, hints, JobGetCancellation())
+        if JobIsCancelled()
+            JobCancel()
+            return
+        end if
+        if youTubeId = ""
+            JobError("Couldn't find this song on YouTube: " + ValidString(contentNode.title))
+            return
+        end if
+        contentNode.videoId = youTubeId
     end if
 
     service = new Invidious.InvidiousService(invidiousNode)

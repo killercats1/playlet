@@ -180,6 +180,18 @@ namespace Invidious
         end function
 
         function GetPlaylist(playlistId as string, index = 0 as integer, continuation = "" as string, cancellation = invalid as object) as object
+            if playlistId.StartsWith("SPOTIFY_")
+                ' Spotify playlists come from Playlet itself (SpotifyRouter)
+                request = HttpClient.Get("http://127.0.0.1:8888/spotify/api/playlist")
+                request.QueryParam("id", playlistId)
+                if continuation <> ""
+                    request.QueryParam("continuation", continuation)
+                else
+                    request.QueryParam("index", index)
+                end if
+                request.Cancellation(cancellation)
+                return request.Await()
+            end if
             profile = m.GetCurrentProfile()
             auth = invalid
             if profile <> invalid
@@ -308,6 +320,9 @@ namespace Invidious
                 if not StringUtils.IsNullOrEmpty(auth.activeIdentifyToken)
                     request.QueryParam("activeIdentifyToken", auth.activeIdentifyToken)
                 end if
+            else if endpoint.url.StartsWith("http://127.0.0.1:8888/")
+                ' served by Playlet itself whatever the backend (Spotify rows)
+                request = HttpClient.Get(endpoint.url)
             else
                 request = HttpClient.Get(m.GetInstance() + endpoint.url)
             end if

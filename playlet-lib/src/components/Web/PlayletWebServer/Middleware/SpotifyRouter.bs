@@ -1,0 +1,367 @@
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+namespace Http
+
+    ' Spotify sign-in pages (for the phone) and the Spotify rows and playlists, in the Invidious shapes the rows
+    ' and the playlist page already read. See SpotifyService.bs.
+    class SpotifyRouter extends HttpRouter
+
+        function new(server as object)
+            super()
+
+            m.applicationInfo = server.sceneNodes.applicationInfo
+        end function
+
+        ' The phone's first page: the Client ID box and the steps to get one.
+        @get("/spotify/login")
+        function GetLogin(context as object) as boolean
+            clientId = Spotify.GetClientId()
+            status = ""
+            if Spotify.IsConnected()
+                status = `<p class="ok">Connected as ${m.Escape(Spotify.GetDisplayName())}. Signing in again replaces it.</p>`
+            end if
+            body = `<h1>Spotify for Playlet</h1>${status}
+<p>Your Spotify playlists, Liked Songs, recently played and top songs show up on Playlet's Music tab. Songs play in Playlet from YouTube.</p>
+<h2>1. Make your Spotify app (once)</h2>
+<ol>
+<li>Open <a href="https://developer.spotify.com/dashboard" target="_blank">developer.spotify.com/dashboard</a> and log in with your Spotify account.</li>
+<li>Tap <b>Create app</b>. Name and description: anything (for example "Playlet").</li>
+<li>Redirect URI: <code>${Spotify.REDIRECT_URI}</code> (tap Add).</li>
+<li>Tick <b>Web API</b>, accept the terms, and Save.</li>
+<li>Copy the <b>Client ID</b> from the app's page.</li>
+<li>Family members who want it too: the app's <b>User Management</b> tab, add their name and Spotify email (up to 5 people with you).</li>
+</ol>
+<h2>2. Sign in</h2>
+<form action="/spotify/start" method="get">
+<label>Client ID<br><input name="client_id" value="${m.Escape(clientId)}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
+<button type="submit">Sign in with Spotify</button>
+</form>`
+            m.SendPage(context.response, 200, body)
+            return true
+        end function
+
+        @get("/spotify/start")
+        function GetStart(context as object) as boolean
+            clientId = ValidString(context.request.query.client_id).Trim()
+            if not Spotify.IsValidClientId(clientId)
+                m.SendPage(context.response, 400, `<h1>That's not a Client ID</h1><p>It's 32 letters and numbers, on your app's page at developer.spotify.com.</p><p><a href="/spotify/login">Back</a></p>`)
+                return true
+            end if
+            ip = m.applicationInfo@.GetLocalIpAddress()
+            if StringUtils.IsNullOrEmpty(ip)
+                m.SendPage(context.response, 500, "<h1>The TV has no network address right now</h1><p>Try again in a moment.</p>")
+                return true
+            end if
+            context.response.Redirect(Spotify.StartLogin(clientId, `${ip}:8888`))
+            return true
+        end function
+
+        ' Back from Spotify, through the GitHub Pages page.
+        @get("/spotify/callback")
+        function GetCallback(context as object) as boolean
+            query = context.request.query
+            if not StringUtils.IsNullOrEmpty(query.error)
+                m.SendPage(context.response, 400, `<h1>Not signed in</h1><p>Spotify said: ${m.Escape(query.error)}</p><p><a href="/spotify/login">Try again</a></p>`)
+                return true
+            end if
+            code = ValidString(query.code)
+            state = ValidString(query.state)
+            if code = "" or state = ""
+                m.SendPage(context.response, 400, `<h1>Not signed in</h1><p>Spotify didn't send a sign-in code.</p><p><a href="/spotify/login">Try again</a></p>`)
+                return true
+            end if
+            problem = Spotify.FinishLogin(code, state)
+            if problem <> ""
+                hint = ""
+                if problem.InStr("Spotify said no") = 0
+                    hint = "<p>If you're a family member: the app's owner adds you under User Management at developer.spotify.com first.</p>"
+                end if
+                m.SendPage(context.response, 400, `<h1>Not signed in</h1><p>${m.Escape(problem)}</p>${hint}<p><a href="/spotify/login">Try again</a></p>`)
+                return true
+            end if
+            name = Spotify.GetDisplayName()
+            m.SendPage(context.response, 200, `<h1>Done!</h1><p class="ok">Connected as ${m.Escape(name)}.</p><p>Your Spotify rows are on Playlet's Music tab. You can close this page.</p>`)
+            return true
+        end function
+
+        ' One Spotify row (kind: playlists, liked, recent, top). Fails when not signed in (the row goes away),
+        ' except playlists, which then shows a "Connect Spotify" tile.
+        @get("/spotify/api/rows")
+        function GetRows(context as object) as boolean
+            response = context.response
+            kind = ValidString(context.request.query.kind)
+            if not Spotify.IsConnected()
+                if kind = "playlists"
+                    response.Json({ "items": [m.ConnectTile()] })
+                    return true
+                end if
+                m.SendError(response, 401, "Not connected to Spotify")
+                return true
+            end if
+
+            if kind = "playlists"
+                json = Spotify.ApiGet("/me/playlists?limit=50")
+                if json.error <> invalid
+                    m.SendError(response, ValidInt(json.status), json.error)
+                    return true
+                end if
+                items = [{
+                    "type": "playlist"
+                    "playlistId": Spotify.PLAYLIST_ID_PREFIX + "liked"
+                    "title": "Liked Songs"
+                    "author": Spotify.GetDisplayName()
+                    "videoCount": -1
+                }]
+                for each playlist in ValidArray(json.items)
+                    item = m.PlaylistItem(playlist)
+                    if item <> invalid
+                        items.Push(item)
+                    end if
+                end for
+                response.Json({ "items": items })
+                return true
+            end if
+
+            page = m.TrackPage(kind, 0)
+            if page.error <> invalid
+                m.SendError(response, ValidInt(page.status), page.error)
+                return true
+            end if
+            if page.videos.Count() = 0
+                m.SendError(response, 404, "Nothing here yet")
+                return true
+            end if
+            response.Json({ "items": page.videos })
+            return true
+        end function
+
+        ' A Spotify playlist (or liked / recent / top) as a Playlet playlist, 50 songs per page.
+        @get("/spotify/api/playlist")
+        function GetPlaylist(context as object) as boolean
+            response = context.response
+            query = context.request.query
+            id = ValidString(query.id)
+            if id.StartsWith(Spotify.PLAYLIST_ID_PREFIX)
+                id = id.Mid(Len(Spotify.PLAYLIST_ID_PREFIX))
+            end if
+            offset = 0
+            if not StringUtils.IsNullOrEmpty(query.continuation)
+                offset = query.continuation.ToInt()
+            else if not StringUtils.IsNullOrEmpty(query.index)
+                offset = query.index.ToInt()
+            end if
+            if offset < 0
+                offset = 0
+            end if
+
+            playlist = {
+                "type": "playlist"
+                "playlistId": Spotify.PLAYLIST_ID_PREFIX + id
+                "author": "Spotify"
+                "videos": []
+            }
+
+            if id = "connect" or not Spotify.IsConnected()
+                playlist.title = "Connect Spotify"
+                playlist.description = "On the TV: Settings, then Spotify. Scan the code with your phone and follow the steps."
+                playlist.videoCount = 0
+                response.Json(playlist)
+                return true
+            end if
+
+            if id = "liked" or id = "recent" or id = "top"
+                page = m.TrackPage(id, offset)
+                playlist.title = page.title
+                playlist.author = Spotify.GetDisplayName()
+            else
+                page = m.PlaylistTracks(id, offset)
+                if offset = 0
+                    info = Spotify.ApiGet("/playlists/" + id + "?fields=name,description,owner(display_name),images")
+                    if info.error = invalid
+                        playlist.title = ValidString(info.name)
+                        playlist.description = ValidString(info.description)
+                        if IsAssociativeArray(info.owner)
+                            playlist.author = ValidString(info.owner.display_name)
+                        end if
+                        image = Spotify.PickImage(info.images)
+                        if image <> ""
+                            playlist.playlistThumbnail = image
+                        end if
+                    end if
+                end if
+            end if
+
+            if page.error <> invalid
+                if page.status = 403 or page.status = 404
+                    ' Spotify only lets personal apps open playlists the person made or follows as a collaborator
+                    playlist.title = ValidString(playlist.title)
+                    playlist.description = "Spotify doesn't let Playlet open this playlist (Spotify only allows playlists you made). Tip: in Spotify, add its songs to a playlist of your own."
+                    playlist.videoCount = 0
+                    response.Json(playlist)
+                    return true
+                end if
+                m.SendError(response, ValidInt(page.status), page.error)
+                return true
+            end if
+
+            playlist.videos = page.videos
+            playlist.videoCount = page.total
+            if page.more
+                playlist.continuation = (offset + page.pageSize).ToStr()
+            end if
+            response.Json(playlist)
+            return true
+        end function
+
+        ' liked / recent / top: { title, videos, total, more, pageSize } or { error, status }
+        private function TrackPage(kind as string, offset as integer) as object
+            pageSize = 50
+            if kind = "liked"
+                title = "Liked Songs"
+                json = Spotify.ApiGet(`/me/tracks?limit=${pageSize}&offset=${offset}`)
+            else if kind = "recent"
+                title = "Recently played on Spotify"
+                if offset > 0
+                    return { title: title, videos: [], total: 0, more: false, pageSize: pageSize }
+                end if
+                json = Spotify.ApiGet(`/me/player/recently-played?limit=${pageSize}`)
+            else if kind = "top"
+                title = "Your top songs on Spotify"
+                json = Spotify.ApiGet(`/me/top/tracks?limit=${pageSize}&offset=${offset}&time_range=short_term`)
+            else
+                return { error: "Unknown row", status: 404 }
+            end if
+            if json.error <> invalid
+                return json
+            end if
+            page = m.ToVideos(json, offset, kind = "recent")
+            page.title = title
+            page.pageSize = pageSize
+            return page
+        end function
+
+        private function PlaylistTracks(id as string, offset as integer) as object
+            pageSize = 50
+            path = `/playlists/${id}/items?limit=${pageSize}&offset=${offset}`
+            json = Spotify.ApiGet(path)
+            if json.error <> invalid and json.status = 404
+                ' before Spotify's 2026 rename
+                json = Spotify.ApiGet(`/playlists/${id}/tracks?limit=${pageSize}&offset=${offset}`)
+            end if
+            if json.error <> invalid
+                return json
+            end if
+            page = m.ToVideos(json, offset, false)
+            page.pageSize = pageSize
+            return page
+        end function
+
+        ' A page of Spotify entries ({ track } or { item }, or tracks themselves) as videos.
+        private function ToVideos(json as object, offset as integer, dedupe as boolean) as object
+            videos = []
+            seen = {}
+            entries = ValidArray(json.items)
+            index = offset
+            for each entry in entries
+                track = m.EntryTrack(entry)
+                if track <> invalid and not (dedupe and seen.DoesExist(ValidString(track.id)))
+                    video = Spotify.TrackToVideo(track, index)
+                    if video <> invalid
+                        seen[track.id] = true
+                        videos.Push(video)
+                        index += 1
+                    end if
+                end if
+            end for
+            total = ValidInt(json.total)
+            if total <= 0
+                total = offset + videos.Count()
+            end if
+            more = IsString(json.next) and json.next <> "" and entries.Count() > 0
+            return { videos: videos, total: total, more: more }
+        end function
+
+        private function EntryTrack(entry as dynamic) as dynamic
+            if not IsAssociativeArray(entry)
+                return invalid
+            end if
+            if IsAssociativeArray(entry.item)
+                return entry.item
+            end if
+            if IsAssociativeArray(entry.track)
+                return entry.track
+            end if
+            if IsString(entry.id) and IsArray(entry.artists)
+                return entry
+            end if
+            return invalid
+        end function
+
+        private function PlaylistItem(playlist as dynamic) as dynamic
+            if not IsAssociativeArray(playlist) or not IsString(playlist.id)
+                return invalid
+            end if
+            count = -1
+            if IsAssociativeArray(playlist.items)
+                count = ValidInt(playlist.items.total)
+            else if IsAssociativeArray(playlist.tracks)
+                count = ValidInt(playlist.tracks.total)
+            end if
+            item = {
+                "type": "playlist"
+                "playlistId": Spotify.PLAYLIST_ID_PREFIX + playlist.id
+                "title": ValidString(playlist.name)
+                "videoCount": count
+            }
+            if IsAssociativeArray(playlist.owner)
+                item.author = ValidString(playlist.owner.display_name)
+            end if
+            image = Spotify.PickImage(playlist.images)
+            if image <> ""
+                item.playlistThumbnail = image
+            end if
+            return item
+        end function
+
+        private function ConnectTile() as object
+            return {
+                "type": "playlist"
+                "playlistId": Spotify.PLAYLIST_ID_PREFIX + "connect"
+                "title": "Connect Spotify: Settings, then Spotify"
+                "author": "Spotify"
+                "videoCount": -1
+            }
+        end function
+
+        private function SendError(response as object, status as integer, message as string) as void
+            if status < 400
+                status = 500
+            end if
+            response.Json({ "error": message })
+            response.http_code = status
+        end function
+
+        private function Escape(text as dynamic) as string
+            return ValidString(text).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace(`"`, "&quot;")
+        end function
+
+        private function SendPage(response as object, status as integer, body as string) as void
+            html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotify for Playlet</title><style>
+body{font-family:system-ui,sans-serif;background:#121212;color:#eee;margin:0 auto;max-width:560px;padding:16px;line-height:1.5}
+a{color:#7dd3a0}code{background:#2a2a2a;padding:2px 4px;border-radius:4px;word-break:break-all}
+input{width:100%;box-sizing:border-box;font-size:18px;padding:10px;margin:6px 0 12px;border-radius:8px;border:1px solid #555;background:#1e1e1e;color:#fff}
+button{font-size:18px;padding:12px 20px;border:0;border-radius:24px;background:#1db954;color:#000;font-weight:600}
+.ok{color:#7dd3a0}li{margin-bottom:6px}
+</style></head><body>${body}</body></html>`
+            response.http_code = status
+            response.SetBodyDataString(html)
+            response.ContentType("text/html; charset=utf-8")
+            response.headers["Cache-Control"] = "no-store"
+        end function
+
+    end class
+
+end namespace

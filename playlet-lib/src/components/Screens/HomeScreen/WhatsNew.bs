@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "New: Settings > Misc > Run self-test. Playlet checks your sign-in, feeds, search and whether a video and a Short would play. Send Claude a photo of the results when something breaks."
+const WHATS_NEW = "New: Spotify! Settings > Misc > Spotify connects your account with your phone. Your playlists, Liked Songs, recently played and top songs then show on the Music tab and play right here in Playlet (from YouTube)."

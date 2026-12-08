@@ -1,0 +1,48 @@
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+function Init()
+    m.urlLabel = m.top.findNode("urlLabel")
+    m.qrCode = m.top.findNode("QrCodePoster")
+
+    m.top.width = "920"
+    m.top.findNode("titleArea").primaryTitle = Tr(Locale.Spotify.Connect)
+    m.top.findNode("text1").text = Tr(Locale.Spotify.ConnectStep1)
+    m.top.findNode("text2").text = Tr(Locale.Spotify.ConnectStep2)
+    m.top.findNode("text3").text = Tr(Locale.Spotify.ConnectStep3)
+    m.top.findNode("okButton").text = Tr(Locale.Buttons.Cancel)
+    m.top.findNode("scanLabel").text = Tr(Locale.Dialogs.ScanTheQrCode)
+    m.top.observeFieldScoped("buttonSelected", FuncName(Close))
+
+    ' signed in on the phone: close by itself
+    m.changedAt = Spotify.GetChangedAt()
+    m.timer = m.top.createChild("Timer")
+    m.timer.duration = 2
+    m.timer.repeat = true
+    m.timer.observeFieldScoped("fire", FuncName(CheckSignedIn))
+    m.timer.control = "start"
+end function
+
+function OnNodeReady() as void
+    address = m.webServer@.GetServerAddress()
+    if StringUtils.IsNullOrEmpty(address)
+        m.urlLabel.text = Tr(Locale.Dialogs.IpAddressNotAvailable)
+        return
+    end if
+    url = `${address}/spotify/login`
+    m.urlLabel.text = url
+    m.qrCode.text = url
+end function
+
+function CheckSignedIn() as void
+    if Spotify.GetChangedAt() <> m.changedAt and Spotify.IsConnected()
+        Close()
+    end if
+end function
+
+function Close()
+    m.timer.control = "stop"
+    m.top.close = true
+end function

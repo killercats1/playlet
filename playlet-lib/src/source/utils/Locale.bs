@@ -352,6 +352,20 @@ namespace Locale
         SelfTestDescription = "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken."
         SelfTestRunning = "Testing... (up to a minute)"
         SelfTestResults = "Self-test results"
+        Spotify = "Spotify"
+        SpotifyDescription = "Your Spotify playlists, Liked Songs, recently played and top songs on the Music tab, played in Playlet from YouTube."
+    end enum
+
+    @locale
+    enum Spotify
+        Connect = "Connect Spotify"
+        ConnectedAs = "Spotify: %1"
+        ConnectStep1 = "On your phone (on the same Wi-Fi as the TV), scan the QR code."
+        ConnectStep2 = "The page shows how to make your free Spotify app (once), then you sign in with Spotify."
+        ConnectStep3 = "Your Spotify rows then show up on the Music tab. Songs play in Playlet from YouTube."
+        Disconnect = "Disconnect Spotify"
+        DisconnectMessage = "Your Spotify rows go away from the Music tab. You can connect again any time."
+        SignInAgain = "Sign in again"
     end enum
 
     @locale

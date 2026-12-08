@@ -1740,5 +1740,45 @@
         <source>Self-test results</source>
         <translation>Self-test results</translation>
     </message>
+    <message>
+        <source>Spotify</source>
+        <translation>Spotify</translation>
+    </message>
+    <message>
+        <source>Your Spotify playlists, Liked Songs, recently played and top songs on the Music tab, played in Playlet from YouTube.</source>
+        <translation>Your Spotify playlists, Liked Songs, recently played and top songs on the Music tab, played in Playlet from YouTube.</translation>
+    </message>
+    <message>
+        <source>Connect Spotify</source>
+        <translation>Connect Spotify</translation>
+    </message>
+    <message>
+        <source>Spotify: %1</source>
+        <translation>Spotify: %1</translation>
+    </message>
+    <message>
+        <source>On your phone (on the same Wi-Fi as the TV), scan the QR code.</source>
+        <translation>On your phone (on the same Wi-Fi as the TV), scan the QR code.</translation>
+    </message>
+    <message>
+        <source>The page shows how to make your free Spotify app (once), then you sign in with Spotify.</source>
+        <translation>The page shows how to make your free Spotify app (once), then you sign in with Spotify.</translation>
+    </message>
+    <message>
+        <source>Your Spotify rows then show up on the Music tab. Songs play in Playlet from YouTube.</source>
+        <translation>Your Spotify rows then show up on the Music tab. Songs play in Playlet from YouTube.</translation>
+    </message>
+    <message>
+        <source>Disconnect Spotify</source>
+        <translation>Disconnect Spotify</translation>
+    </message>
+    <message>
+        <source>Your Spotify rows go away from the Music tab. You can connect again any time.</source>
+        <translation>Your Spotify rows go away from the Music tab. You can connect again any time.</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Sign in again</translation>
+    </message>
 </context>
 </TS>

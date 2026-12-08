@@ -130,6 +130,26 @@ function OnHomeLayoutChange() as void
     end if
     m.rowList.feeds = HomeScreenUtils.GetFeed(m.top.feedFile, preferences)
     m.loadedAt = CreateObject("roDateTime").AsSeconds()
+    m.spotifyChangedAt = SpotifyChangedAt()
+end function
+
+' Changes when Spotify is connected or disconnected (SpotifyService.bs), so the Music tab's Spotify rows reload.
+function SpotifyChangedAt() as string
+    return ValidString(RegistryUtils.Read("changed_at", "spotify"))
+end function
+
+function RefreshIfSpotifyChanged() as boolean
+    if not m.top.feedFile.EndsWith("music_layout.yaml")
+        return false
+    end if
+    changedAt = SpotifyChangedAt()
+    if changedAt = ValidString(m.spotifyChangedAt)
+        return false
+    end if
+    m.spotifyChangedAt = changedAt
+    m.loadedAt = CreateObject("roDateTime").AsSeconds()
+    m.rowList@.Refresh()
+    return true
 end function
 
 function RefreshIfStale() as void
@@ -233,7 +253,9 @@ function OnFocusChange() as void
     if not m.top.focus
         return
     end if
-    RefreshIfStale()
+    if not RefreshIfSpotifyChanged()
+        RefreshIfStale()
+    end if
     ShowUpdatedCard()
     NodeSetFocus(m.rowList, true)
 end function

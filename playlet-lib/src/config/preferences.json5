@@ -352,6 +352,13 @@
         svelteComponent: "EditHomeScreenControl",
       },
       {
+        displayText: "Spotify",
+        key: "misc.spotify",
+        description: "Your Spotify playlists, Liked Songs, recently played and top songs on the Music tab, played in Playlet from YouTube.",
+        visibility: "tv",
+        rokuComponent: "SpotifyControl",
+      },
+      {
         displayText: "Run self-test",
         key: "misc.self_test",
         description: "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.",

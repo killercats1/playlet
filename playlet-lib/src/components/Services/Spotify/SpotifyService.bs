@@ -1,0 +1,436 @@
+import "pkg:/components/Services/Innertube/InnertubeService.bs"
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/Logging.bs"
+import "pkg:/source/utils/RegistryUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' Spotify in Playlet: the account's playlists, Liked Songs, recently played and top songs, played in Playlet's own
+' player from YouTube (Spotify's audio only plays in Spotify's apps). Each song is a video with id "sp_<track id>";
+' the player looks it up on YouTube (ResolveVideoId) right before it plays.
+'
+' Sign-in (PKCE, no secret): Settings > Spotify shows a QR code to http://<TV>:8888/spotify/login. The phone gets
+' a Client ID (from the person's own app at developer.spotify.com) and goes to Spotify's login. Spotify only sends
+' people back to an https page, so it goes to a page on GitHub Pages (published with the TV updates) that sends the
+' phone on to the TV (its address is in "state"). The TV then trades the code for tokens.
+namespace Spotify
+
+    const REGISTRY_SECTION = "spotify"
+    const KEY_CLIENT_ID = "client_id"
+    const KEY_TOKENS = "tokens"
+    const KEY_PENDING = "pending_login"
+    ' changes on every sign-in / sign-out, so the Music tab knows to reload
+    const KEY_CHANGED_AT = "changed_at"
+
+    const REDIRECT_URI = "https://killercats1.github.io/playlet/spotify.html"
+    const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-top-read"
+    const API = "https://api.spotify.com/v1"
+
+    const VIDEO_ID_PREFIX = "sp_"
+    const PLAYLIST_ID_PREFIX = "SPOTIFY_"
+
+    function GetClientId() as string
+        return ValidString(RegistryUtils.Read(KEY_CLIENT_ID, REGISTRY_SECTION))
+    end function
+
+    function IsValidClientId(clientId as string) as boolean
+        return CreateObject("roRegex", "^[0-9a-fA-F]{32}$", "").IsMatch(clientId)
+    end function
+
+    function ReadTokens() as object
+        tokens = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(KEY_TOKENS, REGISTRY_SECTION)))
+        if not IsAssociativeArray(tokens) or StringUtils.IsNullOrEmpty(tokens.refresh_token)
+            return invalid
+        end if
+        return tokens
+    end function
+
+    function IsConnected() as boolean
+        return ReadTokens() <> invalid
+    end function
+
+    function GetDisplayName() as string
+        tokens = ReadTokens()
+        if tokens = invalid
+            return ""
+        end if
+        return ValidString(tokens.display_name)
+    end function
+
+    function GetChangedAt() as string
+        return ValidString(RegistryUtils.Read(KEY_CHANGED_AT, REGISTRY_SECTION))
+    end function
+
+    function MarkChanged() as void
+        RegistryUtils.Write(KEY_CHANGED_AT, CreateObject("roDateTime").AsSeconds().ToStr(), REGISTRY_SECTION)
+    end function
+
+    function Disconnect() as void
+        RegistryUtils.Delete(KEY_TOKENS, REGISTRY_SECTION)
+        RegistryUtils.Delete(KEY_PENDING, REGISTRY_SECTION)
+        MarkChanged()
+    end function
+
+    ' The Spotify login page for the phone. tvHost: "192.168.0.157:8888", for the way back.
+    function StartLogin(clientId as string, tvHost as string) as string
+        RegistryUtils.Write(KEY_CLIENT_ID, clientId, REGISTRY_SECTION)
+
+        deviceInfo = CreateObject("roDeviceInfo")
+        verifier = (deviceInfo.GetRandomUUID() + deviceInfo.GetRandomUUID()).Replace("-", "")
+        nonce = deviceInfo.GetRandomUUID().Replace("-", "")
+        state = `${nonce}~${tvHost}`
+        RegistryUtils.Write(KEY_PENDING, FormatJson({ verifier: verifier, state: state }), REGISTRY_SECTION)
+
+        return "https://accounts.spotify.com/authorize?response_type=code" + "&client_id=" + clientId + "&scope=" + SCOPES.EncodeUriComponent() + "&redirect_uri=" + REDIRECT_URI.EncodeUriComponent() + "&code_challenge_method=S256" + "&code_challenge=" + CodeChallenge(verifier) + "&state=" + state.EncodeUriComponent()
+    end function
+
+    ' base64url(sha256(verifier)), without padding
+    function CodeChallenge(verifier as string) as string
+        buffer = CreateObject("roByteArray")
+        buffer.FromAsciiString(verifier)
+        digest = CreateObject("roEVPDigest")
+        digest.Setup("sha256")
+        hash = CreateObject("roByteArray")
+        hash.FromHexString(digest.Process(buffer))
+        return hash.ToBase64String().Replace("+", "-").Replace("/", "_").Replace("=", "")
+    end function
+
+    ' The phone came back with Spotify's answer. Returns "" when signed in, otherwise what went wrong.
+    function FinishLogin(code as string, state as string) as string
+        pending = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(KEY_PENDING, REGISTRY_SECTION)))
+        if not IsAssociativeArray(pending) or ValidString(pending.state) = "" or pending.state <> state
+            return "This sign-in link is old. Start again from Settings > Spotify on the TV."
+        end if
+        clientId = GetClientId()
+        request = HttpClient.Post("https://accounts.spotify.com/api/token")
+        request.FormBody({
+            grant_type: "authorization_code"
+            code: code
+            redirect_uri: REDIRECT_URI
+            client_id: clientId
+            code_verifier: pending.verifier
+        })
+        request.NoCache()
+        response = request.Await()
+        json = response.Json()
+        if not response.IsSuccess() or not IsAssociativeArray(json) or StringUtils.IsNullOrEmpty(json.access_token)
+            return "Spotify said no: " + TokenError(response)
+        end if
+        RegistryUtils.Delete(KEY_PENDING, REGISTRY_SECTION)
+        tokens = SaveTokens(json, invalid)
+
+        profile = ApiGet("/me")
+        if IsAssociativeArray(profile) and profile.status = 403
+            ' a personal Spotify app only works for the people on its User Management list
+            RegistryUtils.Delete(KEY_TOKENS, REGISTRY_SECTION)
+            return "Spotify says this account isn't allowed to use the app yet. The app's owner adds you (name and Spotify email) under User Management at developer.spotify.com, then sign in again."
+        end if
+        if IsAssociativeArray(profile) and profile.error = invalid
+            tokens.display_name = ValidString(profile.display_name)
+            if tokens.display_name = ""
+                tokens.display_name = ValidString(profile.id)
+            end if
+            RegistryUtils.Write(KEY_TOKENS, FormatJson(tokens), REGISTRY_SECTION)
+        end if
+        MarkChanged()
+        return ""
+    end function
+
+    function TokenError(response as object) as string
+        json = response.Json()
+        if IsAssociativeArray(json)
+            if IsString(json.error_description) and json.error_description <> ""
+                return json.error_description
+            end if
+            if IsString(json.error)
+                return json.error
+            end if
+        end if
+        return response.ErrorMessage()
+    end function
+
+    function SaveTokens(json as object, previous as dynamic) as object
+        tokens = {}
+        if IsAssociativeArray(previous)
+            tokens.Append(previous)
+        end if
+        tokens.access_token = json.access_token
+        if IsString(json.refresh_token) and json.refresh_token <> ""
+            tokens.refresh_token = json.refresh_token
+        end if
+        expiresIn = ValidInt(json.expires_in)
+        if expiresIn <= 0
+            expiresIn = 3600
+        end if
+        tokens.expires_at = CreateObject("roDateTime").AsSeconds() + expiresIn
+        RegistryUtils.Write(KEY_TOKENS, FormatJson(tokens), REGISTRY_SECTION)
+        return tokens
+    end function
+
+    ' A working access token ("" when not signed in, or the sign-in stopped working).
+    function GetAccessToken(forceRefresh = false as boolean) as string
+        tokens = ReadTokens()
+        if tokens = invalid
+            return ""
+        end if
+        now = CreateObject("roDateTime").AsSeconds()
+        if not forceRefresh and IsString(tokens.access_token) and ValidInt(tokens.expires_at) - 60 > now
+            return tokens.access_token
+        end if
+        request = HttpClient.Post("https://accounts.spotify.com/api/token")
+        request.FormBody({
+            grant_type: "refresh_token"
+            refresh_token: tokens.refresh_token
+            client_id: GetClientId()
+        })
+        request.NoCache()
+        response = request.Await()
+        json = response.Json()
+        if not response.IsSuccess() or not IsAssociativeArray(json) or StringUtils.IsNullOrEmpty(json.access_token)
+            LogWarn("Spotify token refresh failed:", TokenError(response))
+            ' a refused refresh token (revoked, or the app's user list changed) needs a new sign-in
+            if response.StatusCode() = 400 or response.StatusCode() = 401
+                RegistryUtils.Delete(KEY_TOKENS, REGISTRY_SECTION)
+                MarkChanged()
+            end if
+            return ""
+        end if
+        tokens = SaveTokens(json, tokens)
+        return tokens.access_token
+    end function
+
+    ' GET from the Web API. path: "/me/playlists?limit=50". On failure: { error, status }.
+    function ApiGet(path as string) as object
+        token = GetAccessToken()
+        if token = ""
+            return { error: "Not connected to Spotify", status: 401 }
+        end if
+        response = ApiRequest(path, token)
+        if response.StatusCode() = 401
+            token = GetAccessToken(true)
+            if token = ""
+                return { error: "Not connected to Spotify", status: 401 }
+            end if
+            response = ApiRequest(path, token)
+        end if
+        json = response.Json()
+        if not response.IsSuccess()
+            message = response.ErrorMessage()
+            if IsAssociativeArray(json) and IsAssociativeArray(json.error) and IsString(json.error.message)
+                message = json.error.message
+            end if
+            return { error: message, status: response.StatusCode() }
+        end if
+        if not IsAssociativeArray(json)
+            return { error: "Spotify sent an empty answer", status: response.StatusCode() }
+        end if
+        return json
+    end function
+
+    function ApiRequest(path as string, token as string) as object
+        request = HttpClient.Get(API + path)
+        request.Header("Authorization", "Bearer " + token)
+        request.NoCache()
+        request.RetryCount(1)
+        return request.Await()
+    end function
+
+    function IsTrackVideoId(videoId as dynamic) as boolean
+        return IsString(videoId) and videoId.StartsWith(VIDEO_ID_PREFIX)
+    end function
+
+    ' A Spotify track as a Playlet video. Remembers the song's name, artists and length for ResolveVideoId.
+    ' invalid for things that can't play (local files, podcast episodes).
+    function TrackToVideo(track as dynamic, index as integer) as dynamic
+        if not IsAssociativeArray(track) or not IsString(track.id) or track.id = ""
+            return invalid
+        end if
+        if IsString(track.type) and track.type <> "track"
+            return invalid
+        end if
+        artists = []
+        if IsArray(track.artists)
+            for each artist in track.artists
+                if IsAssociativeArray(artist) and IsString(artist.name)
+                    artists.Push(artist.name)
+                end if
+            end for
+        end if
+        lengthSeconds = ValidInt(track.duration_ms) \ 1000
+        video = {
+            "type": "video"
+            "videoId": VIDEO_ID_PREFIX + track.id
+            "title": ValidString(track.name)
+            "author": artists.Join(", ")
+            "lengthSeconds": lengthSeconds
+            "index": index
+        }
+        image = ""
+        if IsAssociativeArray(track.album)
+            image = PickImage(track.album.images)
+        end if
+        if image <> ""
+            video.videoThumbnails = [{ "quality": "medium", "url": image, "width": 300, "height": 300 }]
+        end if
+        WriteAsciiFile(TrackFile(track.id), FormatJson({ title: video.title, artists: artists, lengthSeconds: lengthSeconds }))
+        return video
+    end function
+
+    ' A middle-sized image (Spotify lists them largest first).
+    function PickImage(images as dynamic) as string
+        if not IsArray(images) or images.Count() = 0
+            return ""
+        end if
+        for each image in images
+            if IsAssociativeArray(image) and IsString(image.url) and ValidInt(image.width) > 0 and ValidInt(image.width) <= 320
+                return image.url
+            end if
+        end for
+        if images.Count() > 1 and IsAssociativeArray(images[1]) and IsString(images[1].url)
+            return images[1].url
+        end if
+        if IsAssociativeArray(images[0]) and IsString(images[0].url)
+            return images[0].url
+        end if
+        return ""
+    end function
+
+    function TrackFile(trackId as string) as string
+        return `cachefs:/spotify_track_${trackId}.json`
+    end function
+
+    function MatchFile(trackId as string) as string
+        return `cachefs:/spotify_match_${trackId}.txt`
+    end function
+
+    ' The YouTube video for a "sp_" id ("" when nothing fits); any other id comes back as it is.
+    function ResolveVideoId(videoId as string, hints = invalid as object, cancellation = invalid as object) as string
+        if not IsTrackVideoId(videoId)
+            return videoId
+        end if
+        trackId = videoId.Mid(Len(VIDEO_ID_PREFIX))
+        known = ValidString(ReadAsciiFile(MatchFile(trackId)))
+        if known.Len() = 11
+            return known
+        end if
+
+        info = StringUtils.ParseJsonSafe(ValidString(ReadAsciiFile(TrackFile(trackId))))
+        if not IsAssociativeArray(info)
+            info = invalid
+            track = ApiGet("/tracks/" + trackId)
+            if track.error = invalid
+                TrackToVideo(track, 0)
+                info = StringUtils.ParseJsonSafe(ValidString(ReadAsciiFile(TrackFile(trackId))))
+            end if
+        end if
+        if not IsAssociativeArray(info) and IsAssociativeArray(hints) and IsString(hints.title) and hints.title <> ""
+            info = { title: hints.title, artists: [ValidString(hints.author)], lengthSeconds: ValidInt(hints.lengthSeconds) }
+        end if
+        if not IsAssociativeArray(info)
+            return ""
+        end if
+
+        match = FindOnYouTube(info, cancellation)
+        if match <> ""
+            WriteAsciiFile(MatchFile(trackId), match)
+        end if
+        return match
+    end function
+
+    function FindOnYouTube(info as object, cancellation as dynamic) as string
+        title = ValidString(info.title)
+        artists = ValidArray(info.artists)
+        artist = ""
+        if artists.Count() > 0
+            artist = ValidString(artists[0])
+        end if
+        shortTitle = CleanTitle(title)
+
+        result = InnertubeService.Search(`${artist} ${shortTitle}`.Trim(), { cancellation: cancellation, disableShorts: true })
+        if not IsAssociativeArray(result) or not IsArray(result.feeds)
+            return ""
+        end if
+        best = ""
+        bestScore = -1000
+        rank = 0
+        for each feed in result.feeds
+            if IsAssociativeArray(feed) and IsArray(feed.items)
+                for each item in feed.items
+                    score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds))
+                    if score > bestScore
+                        bestScore = score
+                        best = item.videoId
+                    end if
+                    rank += 1
+                end for
+            end if
+        end for
+        if bestScore < 0
+            return ""
+        end if
+        return best
+    end function
+
+    ' How well a search result fits the song: the artist's own "- Topic" upload of the same length wins.
+    function ScoreResult(item as dynamic, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer) as integer
+        if not IsAssociativeArray(item) or ValidString(item.type) <> "video" or not IsString(item.videoId) or item.videoId.Len() <> 11
+            return -1000
+        end if
+        if item.liveNow = true or item.isShort = true
+            return -1000
+        end if
+        score = 10 - rank
+        if score < 0
+            score = 0
+        end if
+        author = LCase(ValidString(item.author))
+        videoTitle = LCase(ValidString(item.title))
+        lowerArtist = LCase(artist)
+        if lowerArtist <> ""
+            if author = lowerArtist + " - topic"
+                score += 15
+            else if author.InStr(lowerArtist) <> -1
+                score += 8
+            else if videoTitle.InStr(lowerArtist) <> -1
+                score += 3
+            end if
+        end if
+        if shortTitle <> "" and videoTitle.InStr(LCase(shortTitle)) <> -1
+            score += 6
+        end if
+        videoLength = ValidInt(item.lengthSeconds)
+        if lengthSeconds > 0 and videoLength > 0
+            difference = Abs(videoLength - lengthSeconds)
+            if difference <= 3
+                score += 10
+            else if difference <= 10
+                score += 5
+            else if difference > 60
+                score -= 10
+            end if
+        end if
+        lowerTitle = LCase(title)
+        for each word in ["live", "cover", "remix", "karaoke", "reaction", "instrumental", "slowed", "sped up", "8d", "nightcore"]
+            if videoTitle.InStr(word) <> -1 and lowerTitle.InStr(word) = -1
+                score -= 6
+            end if
+        end for
+        return score
+    end function
+
+    ' "Song (feat. X) - Remastered 2011" -> "Song"
+    function CleanTitle(title as string) as string
+        cleaned = title
+        dash = cleaned.InStr(" - ")
+        if dash > 0
+            cleaned = cleaned.Left(dash)
+        end if
+        cleaned = CreateObject("roRegex", "\s*[\(\[][^\)\]]*[\)\]]", "").ReplaceAll(cleaned, "")
+        cleaned = cleaned.Trim()
+        if cleaned = ""
+            return title
+        end if
+        return cleaned
+    end function
+
+end namespace
