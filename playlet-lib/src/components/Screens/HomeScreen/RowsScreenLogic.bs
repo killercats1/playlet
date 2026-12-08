@@ -245,8 +245,41 @@ function OnChipSelected() as void
             end for
         end if
     end for
-    m.rowList.feeds = feeds
+    m.rowList.feeds = WithSpotifyRows(feeds, IsString(chip.topic) and chip.topic = "music")
     NodeSetFocus(m.rowList, true)
+end function
+
+' The Music chip also shows the Spotify rows of the Music tab, under Recommended (they go away without Spotify,
+' and with the other chips).
+function WithSpotifyRows(feeds as object, show as boolean) as object
+    result = []
+    spotifyRows = []
+    if show
+        for each row in HomeScreenUtils.GetFeed("libpkg:/config/music_layout.yaml", invalid)
+            if IsString(row.id) and row.id.StartsWith("spotify_")
+                row.id = "home_" + row.id
+                for each feedSource in row.feedSources
+                    feedSource.id = "home_" + feedSource.id
+                    if IsAssociativeArray(feedSource.queryParams)
+                        ' no "Connect Spotify" tile on Home
+                        feedSource.queryParams.hideConnect = "1"
+                    end if
+                end for
+                spotifyRows.Push(row)
+            end if
+        end for
+    end if
+    for each feed in feeds
+        if not (IsString(feed.id) and feed.id.StartsWith("home_spotify_"))
+            result.Push(feed)
+            if IsArray(feed.feedSources) and feed.feedSources.Count() > 0 and feed.feedSources[0].id = RECOMMENDED_FEED_SOURCE_ID
+                result.Append(spotifyRows)
+                spotifyRows = []
+            end if
+        end if
+    end for
+    result.Append(spotifyRows)
+    return result
 end function
 
 function OnFocusChange() as void

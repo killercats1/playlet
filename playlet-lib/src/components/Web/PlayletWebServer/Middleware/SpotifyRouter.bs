@@ -94,7 +94,7 @@ namespace Http
             response = context.response
             kind = ValidString(context.request.query.kind)
             if not Spotify.IsConnected()
-                if kind = "playlists"
+                if kind = "playlists" and ValidString(context.request.query.hideConnect) <> "1"
                     response.Json({ "items": [m.ConnectTile()] })
                     return true
                 end if
