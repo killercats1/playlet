@@ -157,7 +157,11 @@ function GetContextMenuOptionsForItem(rowItem as object) as object
         options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.StartMix), m.top, "StartMix", [rowItem]))
         ' YouTube feedback, when the feed item carried the tokens and a YouTube account is signed in
         profile = m.top.profilesService.currentProfile
-        if profile <> invalid and profile.type = "youtube"
+        isSpotifySong = ValidString(rowItem.videoId).StartsWith("sp_")
+        if isSpotifySong and profile <> invalid and profile.type = "youtube"
+            ' a Spotify song: only Watch later (its YouTube match is saved); YouTube's feedback doesn't apply
+            options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.SaveToWatchLater), m.top, "SaveToWatchLater", [rowItem]))
+        else if profile <> invalid and profile.type = "youtube"
             ' always offered: YouTube is told when the feed item carried its token (the TV feeds often don't), and
             ' Playlet hides the video/channel from its own feeds either way
             options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.NotInterested), m.top, "SendFeedback", [rowItem, "notInterested"]))

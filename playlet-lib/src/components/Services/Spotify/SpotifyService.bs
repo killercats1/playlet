@@ -266,13 +266,15 @@ namespace Spotify
             "index": index
         }
         image = ""
+        largeImage = ""
         if IsAssociativeArray(track.album)
             image = PickImage(track.album.images)
+            largeImage = PickLargeImage(track.album.images)
         end if
         if image <> ""
             video.videoThumbnails = [{ "quality": "medium", "url": image, "width": 300, "height": 300 }]
         end if
-        WriteAsciiFile(TrackFile(track.id), FormatJson({ title: video.title, artists: artists, lengthSeconds: lengthSeconds }))
+        WriteAsciiFile(TrackFile(track.id), FormatJson({ title: video.title, artists: artists, lengthSeconds: lengthSeconds, image: largeImage }))
         return video
     end function
 
@@ -293,6 +295,26 @@ namespace Spotify
             return images[0].url
         end if
         return ""
+    end function
+
+    ' The largest image (the player's album art screen).
+    function PickLargeImage(images as dynamic) as string
+        if not IsArray(images) or images.Count() = 0 or not IsAssociativeArray(images[0]) or not IsString(images[0].url)
+            return ""
+        end if
+        return images[0].url
+    end function
+
+    ' What TrackToVideo remembered about a song (title, artists, lengthSeconds, image), or invalid.
+    function TrackInfo(videoId as string) as dynamic
+        if not IsTrackVideoId(videoId)
+            return invalid
+        end if
+        info = StringUtils.ParseJsonSafe(ValidString(ReadAsciiFile(TrackFile(videoId.Mid(Len(VIDEO_ID_PREFIX))))))
+        if not IsAssociativeArray(info)
+            return invalid
+        end if
+        return info
     end function
 
     function TrackFile(trackId as string) as string

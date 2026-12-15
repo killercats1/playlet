@@ -77,6 +77,28 @@
             </Label>
         </Rectangle>
 
+        <!-- ===================== Music mode (under the HUD) ===================== -->
+        <!-- A Spotify song: its album art, title and artist cover the video (full screen only). -->
+        <Group id="musicMode" visible="false">
+            <Rectangle width="1280" height="720" color="0x101010FF" />
+            <Poster id="musicArt"
+                width="440" height="440"
+                loadWidth="640" loadHeight="640"
+                translation="[110, 140]"
+                loadDisplayMode="scaleToFit" />
+            <LayoutGroup translation="[610, 250]" layoutDirection="vert" itemSpacings="[14]">
+                <Label id="musicTitle" width="590" wrap="true" maxLines="3" color="0xF1F1F1FF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="44" />
+                </Label>
+                <Label id="musicArtist" width="590" wrap="true" maxLines="2" color="0xB3B3B3FF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="30" />
+                </Label>
+                <Label id="musicHint" width="590" color="0x7A7A7AFF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" />
+                </Label>
+            </LayoutGroup>
+        </Group>
+
         <!-- ===================== Chrome group (the HUD, faded as one opacity unit) ===================== -->
         <Group id="Chrome" opacity="0" visible="false">
             <!-- Full-screen darkening scrim, chrome-gated (rides the fade), not pause-gated. -->

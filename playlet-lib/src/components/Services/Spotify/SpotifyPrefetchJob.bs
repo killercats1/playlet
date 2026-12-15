@@ -1,0 +1,13 @@
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+
+' Finds the YouTube match of the next Spotify song in the queue while the current one plays, so the next one
+' starts without the lookup. input: { videoId, title, author, lengthSeconds }
+@job("SpotifyPrefetchJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    videoId = ValidString(input.videoId)
+    if not Spotify.IsTrackVideoId(videoId)
+        return
+    end if
+    Spotify.ResolveVideoId(videoId, input, JobGetCancellation())
+end function

@@ -53,6 +53,23 @@ function OnIndexChange()
     end for
     UpdateHasPreviousNext()
     MaybeLoadMoreShorts()
+    PrefetchNextSpotifySong()
+end function
+
+' The next song from Spotify gets its YouTube match looked up now (SpotifyPrefetchJob), not when it starts.
+function PrefetchNextSpotifySong() as void
+    nextNode = m.content.getChild(m.top.index + 1)
+    if nextNode = invalid or not nextNode.hasField("videoId") or not ValidString(nextNode.videoId).StartsWith("sp_")
+        return
+    end if
+    input = { videoId: nextNode.videoId, title: nextNode.title, lengthSeconds: 0, author: "" }
+    if nextNode.hasField("_author")
+        input.author = ValidString(nextNode._author)
+    end if
+    if nextNode.hasField("lengthSeconds")
+        input.lengthSeconds = ValidInt(nextNode.lengthSeconds)
+    end if
+    JobSystem.QueueJob(m.top.jobQueue, Jobs.SpotifyPrefetchJob, input)
 end function
 
 ' Endless Shorts: while a Short from the Shorts tab plays within 6 of the end of the queue (or when the player

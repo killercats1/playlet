@@ -100,6 +100,9 @@ function Initialize()
     m.captionsOverlay = m.top.findNode("captionsOverlay")
     m.upNextPanel = m.top.findNode("upNextPanel")
     m.upNextOpen = false
+    ' music mode: a Spotify song shows its album art instead of the video
+    m.musicMode = m.top.findNode("musicMode")
+    m.isMusicSong = false
     ' Like/Dislike/Subscribe buttons
     m.likeState = 0
     m.likeJob = invalid
@@ -1644,6 +1647,7 @@ function OnFullScreenChange() as void
     end if
     fullscreen = m.container.fullscreen
     LogDebug("fullscreen ->", fullscreen)
+    UpdateMusicModeVisible()
     ' the SponsorBlock notification rides with the player: hidden while minimized, shown when full.
     m.sponsorblock.SetVisible(fullscreen)
     ' after a PiP restore the OS leaves captions blank while enableUI=false (resizing alone doesn't); suppress on minimize, release on restore to re-engage them.
@@ -1802,6 +1806,7 @@ function StartVideoContentJob(videoContentNode as object)
     m.top.content.ObserveField("title", FuncName(OnContentMetaChange))
     m.top.content.ObserveField("secondaryTitle", FuncName(OnContentMetaChange))
     UpdateOverlayMeta()
+    StartMusicMode(videoContentNode)
 
     input = {
         content: videoContentNode
@@ -1840,6 +1845,7 @@ function OnVideoContentJobDone(event as object) as void
     end if
 
     LogInfo("VideoContentJob success, url=", content.url)
+    ShowLargeMusicArt(content)
 
     metadata = content.metadata
 
@@ -2034,6 +2040,50 @@ end function
 '-------------------------------------------------------------------------------
 function OnContentMetaChange()
     UpdateOverlayMeta()
+end function
+
+'-------------------------------------------------------------------------------
+' Music mode — a Spotify song (videoId "sp_...", played from its YouTube match) shows its album art, title and
+' artist over the video, full screen only; the HUD still paints on top. Settings > Misc can turn it off.
+'-------------------------------------------------------------------------------
+function StartMusicMode(content as object) as void
+    if m.musicMode = invalid
+        return
+    end if
+    m.isMusicSong = false
+    if content <> invalid and ValidString(content.videoId).StartsWith("sp_")
+        preferences = m.top.preferences
+        m.isMusicSong = preferences = invalid or preferences["misc.spotify_album_art"] <> false
+    end if
+    if m.isMusicSong
+        artist = ""
+        if content.hasField("_author")
+            artist = ValidString(content._author)
+        end if
+        m.musicMode.findNode("musicTitle").text = ValidString(content.title)
+        m.musicMode.findNode("musicArtist").text = artist
+        m.musicMode.findNode("musicHint").text = Tr(Locale.Spotify.PlayingFromYouTube)
+        m.musicMode.findNode("musicArt").uri = ValidString(content.thumbnail)
+    end if
+    UpdateMusicModeVisible()
+end function
+
+' the large album picture, once VideoContentJob found it (spotifyArt)
+function ShowLargeMusicArt(content as object) as void
+    if not m.isMusicSong or m.musicMode = invalid or content = invalid or not content.hasField("spotifyArt")
+        return
+    end if
+    art = ValidString(content.spotifyArt)
+    if art <> ""
+        m.musicMode.findNode("musicArt").uri = art
+    end if
+end function
+
+function UpdateMusicModeVisible() as void
+    if m.musicMode = invalid
+        return
+    end if
+    m.musicMode.visible = m.isMusicSong and m.container <> invalid and m.container.fullscreen = true
 end function
 
 function UpdateOverlayMeta() as void

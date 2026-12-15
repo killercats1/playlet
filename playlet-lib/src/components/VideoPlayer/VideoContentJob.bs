@@ -56,6 +56,13 @@ function ExecuteJob() as void
             JobError("Couldn't find this song on YouTube: " + ValidString(contentNode.title))
             return
         end if
+        ' the player's album art screen (music mode) shows the large album picture
+        info = Spotify.TrackInfo(contentNode.videoId)
+        art = ""
+        if info <> invalid
+            art = ValidString(info.image)
+        end if
+        contentNode.addFields({ spotifyArt: art })
         contentNode.videoId = youTubeId
     end if
 

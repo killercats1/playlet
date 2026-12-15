@@ -1,5 +1,6 @@
 import "pkg:/components/Services/Invidious/InvidiousService.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
 import "pkg:/components/VideoFeed/FeedLoadState.bs"
 
 @job("PlaylistContentJob")
@@ -24,6 +25,19 @@ function ExecuteJob() as void
         index = contentNode.getChildCount()
         continuation = contentNode.continuation
         hadContinuation = not StringUtils.IsNullOrEmpty(continuation)
+
+        ' a mix of a Spotify song: the mix of its YouTube match
+        if playlistId.StartsWith("RD" + Spotify.VIDEO_ID_PREFIX) and not hadContinuation
+            youTubeId = Spotify.ResolveVideoId(ValidString(contentNode.videoId), invalid, cancellation)
+            if youTubeId = ""
+                contentNode.loadState = FeedLoadState.Error
+                JobError("Couldn't find this song on YouTube")
+                return
+            end if
+            contentNode.videoId = youTubeId
+            contentNode.playlistId = "RD" + youTubeId
+            playlistId = contentNode.playlistId
+        end if
 
         if playlistId.StartsWith("RD") and not hadContinuation
             videoId = contentNode.videoId

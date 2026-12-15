@@ -354,6 +354,8 @@ namespace Locale
         SelfTestResults = "Self-test results"
         Spotify = "Spotify"
         SpotifyDescription = "Your Spotify playlists, Liked Songs, recently played and top songs on the Music tab, played in Playlet from YouTube."
+        SpotifyAlbumArt = "Album art for Spotify songs"
+        SpotifyAlbumArtDescription = "While a Spotify song plays, show its album art, title and artist instead of the YouTube video."
     end enum
 
     @locale
@@ -366,6 +368,7 @@ namespace Locale
         Disconnect = "Disconnect Spotify"
         DisconnectMessage = "Your Spotify rows go away from the Music tab. You can connect again any time."
         SignInAgain = "Sign in again"
+        PlayingFromYouTube = "From your Spotify, playing from YouTube"
     end enum
 
     @locale

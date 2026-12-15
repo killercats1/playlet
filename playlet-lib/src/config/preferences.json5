@@ -359,6 +359,13 @@
         rokuComponent: "SpotifyControl",
       },
       {
+        displayText: "Album art for Spotify songs",
+        key: "misc.spotify_album_art",
+        description: "While a Spotify song plays, show its album art, title and artist instead of the YouTube video.",
+        type: "boolean",
+        defaultValue: true,
+      },
+      {
         displayText: "Run self-test",
         key: "misc.self_test",
         description: "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.",

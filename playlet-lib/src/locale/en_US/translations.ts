@@ -1780,5 +1780,17 @@
         <source>Sign in again</source>
         <translation>Sign in again</translation>
     </message>
+    <message>
+        <source>From your Spotify, playing from YouTube</source>
+        <translation>From your Spotify, playing from YouTube</translation>
+    </message>
+    <message>
+        <source>Album art for Spotify songs</source>
+        <translation>Album art for Spotify songs</translation>
+    </message>
+    <message>
+        <source>While a Spotify song plays, show its album art, title and artist instead of the YouTube video.</source>
+        <translation>While a Spotify song plays, show its album art, title and artist instead of the YouTube video.</translation>
+    </message>
 </context>
 </TS>
