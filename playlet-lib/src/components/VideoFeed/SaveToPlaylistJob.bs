@@ -1,0 +1,134 @@
+import "pkg:/components/ContentNode/ProfileContentAuthTokenUtils.bs"
+import "pkg:/components/Services/Innertube/Context.bs"
+import "pkg:/components/Services/Innertube/NodesParser.bs"
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/ObjectUtils.bs"
+
+' The signed-in YouTube account's playlists, and saving a video to one of them.
+' input: { action, videoId, profile, playlistId, title }
+'   action "list": success data { playlists: [{ id, title, contains }] } (contains: the video is already in it)
+'   action "add" / "remove": adds the video to (or takes it out of) playlistId
+'   action "create": makes a new private playlist named title, holding the video; data { playlistId }
+@job("SaveToPlaylistJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    action = ValidString(input.action)
+    videoId = ValidString(input.videoId)
+    profile = input.profile
+    if videoId = ""
+        JobError("No video to save")
+        return
+    end if
+    if profile = invalid or profile.type <> "youtube"
+        JobError("Playlists need a YouTube account")
+        return
+    end if
+    ' a Spotify song: its YouTube match
+    videoId = Spotify.ResolveVideoId(videoId, invalid, JobGetCancellation())
+    if videoId = ""
+        JobError("Couldn't find this song on YouTube")
+        return
+    end if
+    auth = ProfileContentAuthTokenUtils.EnsureFreshAccessToken(profile)
+    if auth.state <> ProfileContentAuthTokenUtils.AccessTokenState.Ok
+        JobError("No usable access token: " + auth.state)
+        return
+    end if
+
+    if action = "list"
+        json = PlaylistApiPost("playlist/get_add_to_playlist", auth, { "videoIds": [videoId], "excludeWatchLater": true })
+        if json = invalid
+            JobError("Couldn't load your playlists")
+            return
+        end if
+        playlists = []
+        CollectPlaylistOptions(json, playlists, 0)
+        JobSuccessData({ playlists: playlists })
+        return
+    else if action = "create"
+        title = ValidString(input.title).Trim()
+        if title = ""
+            JobError("The playlist needs a name")
+            return
+        end if
+        json = PlaylistApiPost("playlist/create", auth, { "title": title, "privacyStatus": "PRIVATE", "videoIds": [videoId] })
+        if json = invalid
+            JobError("Couldn't make the playlist")
+            return
+        end if
+        JobSuccessData({ playlistId: ValidString(json["playlistId"]) })
+        return
+    end if
+
+    playlistId = ValidString(input.playlistId)
+    if playlistId = ""
+        JobError("No playlist")
+        return
+    end if
+    edit = { "action": "ACTION_ADD_VIDEO", "addedVideoId": videoId }
+    if action = "remove"
+        edit = { "action": "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", "removedVideoId": videoId }
+    end if
+    json = PlaylistApiPost("browse/edit_playlist", auth, { "playlistId": playlistId, "actions": [edit] })
+    if json = invalid
+        JobError("Couldn't change the playlist")
+        return
+    end if
+    if IsString(json["status"]) and json["status"] <> "STATUS_SUCCEEDED"
+        JobError("The playlist change was refused: " + json["status"])
+        return
+    end if
+    JobSuccess()
+end function
+
+' POST youtubei/v1/<path> as the signed-in TV account; the JSON reply, or invalid on failure.
+function PlaylistApiPost(path as string, auth as object, body as object) as dynamic
+    options = { accessToken: auth.token }
+    if not StringUtils.IsNullOrEmpty(auth.activeIdentifyToken)
+        options.onBehalfOfUser = auth.activeIdentifyToken
+    end if
+    body["context"] = Innertube.CreateContext(Innertube.ClientType.Tv, CreateObject("roDeviceInfo"), options)
+    request = HttpClient.Post("https://www.youtube.com/youtubei/v1/" + path + "?prettyPrint=false&alt=json").JsonBody(body)
+    request.Headers(Innertube.CreateHeaders(Innertube.ClientType.Tv))
+    request.Header("Authorization", "Bearer " + auth.token)
+    request.Cancellation(JobGetCancellation())
+    response = request.Await()
+    if not response.IsSuccess()
+        LogWarn("Playlist request failed:", path, response.ErrorMessage())
+        return invalid
+    end if
+    json = response.Json()
+    if not IsAssociativeArray(json)
+        return invalid
+    end if
+    return json
+end function
+
+' Every playlistAddToOptionRenderer in the reply, in order (at most 40).
+function CollectPlaylistOptions(data as dynamic, playlists as object, depth as integer) as void
+    if depth > 16 or playlists.Count() >= 40
+        return
+    end if
+    if IsAssociativeArray(data)
+        option = data["playlistAddToOptionRenderer"]
+        if IsAssociativeArray(option)
+            playlistId = ValidString(option["playlistId"])
+            if playlistId <> "" and playlistId <> "WL"
+                playlists.Push({
+                    id: playlistId
+                    title: Innertube.ParseText(option["title"])
+                    contains: ValidString(option["containsSelectedVideos"]) = "ALL"
+                })
+            end if
+            return
+        end if
+        for each key in data
+            CollectPlaylistOptions(data[key], playlists, depth + 1)
+        end for
+    else if IsArray(data)
+        for each child in data
+            CollectPlaylistOptions(child, playlists, depth + 1)
+        end for
+    end if
+end function

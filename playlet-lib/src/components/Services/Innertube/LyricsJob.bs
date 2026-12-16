@@ -1,0 +1,35 @@
+import "pkg:/components/Services/Innertube/MusicLyrics.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' A song's lyrics for the player's album art screen. input: { videoId } (a YouTube id).
+' success data: { text, source }; kept in cachefs so a replay doesn't ask again.
+@job("LyricsJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    videoId = ValidString(input.videoId)
+    if videoId = ""
+        JobError("No video")
+        return
+    end if
+    cacheFile = "cachefs:/lyrics_" + videoId + ".json"
+    cached = ReadAsciiFile(cacheFile)
+    if cached <> ""
+        json = StringUtils.ParseJsonSafe(cached)
+        if IsAssociativeArray(json)
+            JobSuccessData(json)
+            return
+        end if
+    end if
+    lyrics = InnertubeMusic.GetLyrics(videoId, JobGetCancellation())
+    if JobIsCancelled()
+        JobCancel()
+        return
+    end if
+    if lyrics = invalid
+        JobError("No lyrics")
+        return
+    end if
+    WriteAsciiFile(cacheFile, FormatJson(lyrics))
+    JobSuccessData(lyrics)
+end function

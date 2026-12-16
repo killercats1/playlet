@@ -1,0 +1,132 @@
+import "pkg:/components/Services/Innertube/Constants.bs"
+import "pkg:/components/Services/Innertube/Context.bs"
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/ObjectUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' A song's lyrics from YouTube Music (no sign-in): the song page's Lyrics tab points at a "MPLYt..." page
+' holding the words and their source.
+namespace InnertubeMusic
+
+    ' -> { text, source } or invalid when the song has no lyrics
+    function GetLyrics(videoId as string, cancellation as dynamic) as dynamic
+        nextJson = InnertubeMusic.MusicPost("next", { "videoId": videoId, "isAudioOnly": true }, cancellation)
+        browseId = InnertubeMusic.FindLyricsBrowseId(nextJson, 0)
+        if browseId = ""
+            return invalid
+        end if
+        browseJson = InnertubeMusic.MusicPost("browse", { "browseId": browseId }, cancellation)
+        shelf = InnertubeMusic.FindRenderer(browseJson, "musicDescriptionShelfRenderer", 0)
+        if not IsAssociativeArray(shelf)
+            return invalid
+        end if
+        text = InnertubeMusic.JoinRuns(shelf["description"])
+        if text.Trim() = ""
+            return invalid
+        end if
+        return { text: text, source: InnertubeMusic.JoinRuns(shelf["footer"]) }
+    end function
+
+    ' POST music.youtube.com/youtubei/v1/<path> as the WEB_REMIX client; the JSON reply or invalid.
+    function MusicPost(path as string, body as object, cancellation as dynamic) as dynamic
+        deviceInfo = CreateObject("roDeviceInfo")
+        body["context"] = {
+            "client": {
+                "clientName": "WEB_REMIX"
+                "clientVersion": INNERTUBE_WEB_REMIX_CLIENT_VERSION
+                "hl": "en"
+                "gl": Innertube.GetContentRegion(deviceInfo)
+            }
+        }
+        request = HttpClient.Post("https://music.youtube.com/youtubei/v1/" + path + "?prettyPrint=false").JsonBody(body)
+        request.Headers({
+            "Origin": "https://music.youtube.com"
+            "Referer": "https://music.youtube.com/"
+            "User-Agent": INNERTUBE_WEB_USER_AGENT
+            "X-Youtube-Client-Name": INNERTUBE_WEB_REMIX_CLIENT_NAME
+            "X-Youtube-Client-Version": INNERTUBE_WEB_REMIX_CLIENT_VERSION
+        })
+        request.Cancellation(cancellation)
+        response = request.Await()
+        if not response.IsSuccess()
+            return invalid
+        end if
+        json = response.Json()
+        if not IsAssociativeArray(json)
+            return invalid
+        end if
+        return json
+    end function
+
+    ' The browseId of the Lyrics tab ("MPLYt..."), or "".
+    function FindLyricsBrowseId(node as dynamic, depth as integer) as string
+        if depth > 20
+            return ""
+        end if
+        if IsAssociativeArray(node)
+            browseId = node["browseId"]
+            if IsString(browseId) and browseId.StartsWith("MPLYt")
+                return browseId
+            end if
+            for each key in node
+                found = InnertubeMusic.FindLyricsBrowseId(node[key], depth + 1)
+                if found <> ""
+                    return found
+                end if
+            end for
+        else if IsArray(node)
+            for each child in node
+                found = InnertubeMusic.FindLyricsBrowseId(child, depth + 1)
+                if found <> ""
+                    return found
+                end if
+            end for
+        end if
+        return ""
+    end function
+
+    ' The first value under the key name, anywhere in node.
+    function FindRenderer(node as dynamic, name as string, depth as integer) as dynamic
+        if depth > 16
+            return invalid
+        end if
+        if IsAssociativeArray(node)
+            if IsAssociativeArray(node[name])
+                return node[name]
+            end if
+            for each key in node
+                found = InnertubeMusic.FindRenderer(node[key], name, depth + 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        else if IsArray(node)
+            for each child in node
+                found = InnertubeMusic.FindRenderer(child, name, depth + 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        end if
+        return invalid
+    end function
+
+    ' { runs: [{ text }] } or { simpleText } -> the text
+    function JoinRuns(data as dynamic) as string
+        if not IsAssociativeArray(data)
+            return ""
+        end if
+        if IsString(data["simpleText"])
+            return data["simpleText"]
+        end if
+        text = ""
+        for each textRun in ValidArray(data["runs"])
+            if IsAssociativeArray(textRun)
+                text += ValidString(textRun["text"])
+            end if
+        end for
+        return text
+    end function
+
+end namespace

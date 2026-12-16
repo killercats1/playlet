@@ -1796,5 +1796,73 @@
         <source>Not on YouTube, skipped</source>
         <translation>Not on YouTube, skipped</translation>
     </message>
+    <message>
+        <source>This video has no most replayed part</source>
+        <translation>This video has no most replayed part</translation>
+    </message>
+    <message>
+        <source>Jumped to the most replayed part</source>
+        <translation>Jumped to the most replayed part</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>Pick the video quality. It is also saved as your preferred quality.</source>
+        <translation>Pick the video quality. It is also saved as your preferred quality.</translation>
+    </message>
+    <message>
+        <source>Quality: %1</source>
+        <translation>Quality: %1</translation>
+    </message>
+    <message>
+        <source>Save to playlist</source>
+        <translation>Save to playlist</translation>
+    </message>
+    <message>
+        <source>Sign in with a YouTube account to save to playlists</source>
+        <translation>Sign in with a YouTube account to save to playlists</translation>
+    </message>
+    <message>
+        <source>Loading your playlists...</source>
+        <translation>Loading your playlists...</translation>
+    </message>
+    <message>
+        <source>Couldn't load your playlists</source>
+        <translation>Couldn't load your playlists</translation>
+    </message>
+    <message>
+        <source>New playlist</source>
+        <translation>New playlist</translation>
+    </message>
+    <message>
+        <source>Pick a playlist. A check mark means the video is already in it (picking it takes the video out).</source>
+        <translation>Pick a playlist. A check mark means the video is already in it (picking it takes the video out).</translation>
+    </message>
+    <message>
+        <source>You have no playlists yet. Make a new one.</source>
+        <translation>You have no playlists yet. Make a new one.</translation>
+    </message>
+    <message>
+        <source>Name of the new playlist (it starts private)</source>
+        <translation>Name of the new playlist (it starts private)</translation>
+    </message>
+    <message>
+        <source>Couldn't save to the playlist</source>
+        <translation>Couldn't save to the playlist</translation>
+    </message>
+    <message>
+        <source>Saved to %1</source>
+        <translation>Saved to %1</translation>
+    </message>
+    <message>
+        <source>Removed from %1</source>
+        <translation>Removed from %1</translation>
+    </message>
+    <message>
+        <source>%1 dislikes (estimate)</source>
+        <translation>%1 dislikes (estimate)</translation>
+    </message>
 </context>
 </TS>

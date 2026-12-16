@@ -7,6 +7,7 @@ import "pkg:/components/PlaylistView/PlaylistUtils.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
 import "pkg:/components/VideoDetailsView/VideoDetailsUtils.bs"
 import "pkg:/components/VideoFeed/FeedLoadState.bs"
+import "pkg:/components/VideoFeed/SaveToPlaylistFlow.bs"
 import "pkg:/source/utils/DisposableObserve.bs"
 import "pkg:/source/utils/ErrorUtils.bs"
 import "pkg:/source/utils/Logging.bs"
@@ -161,6 +162,7 @@ function GetContextMenuOptionsForItem(rowItem as object) as object
         if isSpotifySong and profile <> invalid and profile.type = "youtube"
             ' a Spotify song: only Watch later (its YouTube match is saved); YouTube's feedback doesn't apply
             options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.SaveToWatchLater), m.top, "SaveToWatchLater", [rowItem]))
+            options.push(ContextMenuUtils.CreateOption(Tr(Locale.SaveToPlaylist.Title), m.top, "SaveToPlaylist", [rowItem]))
         else if profile <> invalid and profile.type = "youtube"
             ' always offered: YouTube is told when the feed item carried its token (the TV feeds often don't), and
             ' Playlet hides the video/channel from its own feeds either way
@@ -175,6 +177,7 @@ function GetContextMenuOptionsForItem(rowItem as object) as object
             else
                 options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.SaveToWatchLater), m.top, "SaveToWatchLater", [rowItem]))
             end if
+            options.push(ContextMenuUtils.CreateOption(Tr(Locale.SaveToPlaylist.Title), m.top, "SaveToPlaylist", [rowItem]))
             if rowFeedId = "inv_auth_liked_videos"
                 options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.RemoveFromLikedVideos), m.top, "RemoveFromList", [rowItem, "liked"]))
             end if
@@ -408,6 +411,10 @@ function SaveToWatchLater(video as object) as void
         videoId: video.videoId
         profile: m.top.profilesService.currentProfile
     }, m.watchLaterJob)
+end function
+
+function SaveToPlaylist(video as object) as void
+    SaveToPlaylistOpen(video, m.jobQueue, m.top.profilesService.currentProfile, m.videoQueue)
 end function
 
 function OnWatchLaterJobDone(event as object) as void

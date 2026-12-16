@@ -37,6 +37,7 @@ function ExecuteJob() as void
         end if
         details = VideoDetailsParser.FromInvidious(video)
         details.commentsStatus = "unavailable"
+        AddDislikes(details, videoId, preferences, cancellation)
         JobSuccessData({ details: details })
         return
     end if
@@ -75,5 +76,32 @@ function ExecuteJob() as void
         end if
     end if
 
+    AddDislikes(details, videoId, preferences, cancellation)
     JobSuccessData({ details: details })
+end function
+
+' Estimated likes/dislikes from Return YouTube Dislike ("Show dislike counts" setting, on by default):
+' details.dislikesText, and likesText when YouTube's own count wasn't found.
+function AddDislikes(details as object, videoId as string, preferences as dynamic, cancellation as object) as void
+    details.dislikesText = ""
+    if preferences <> invalid and preferences["misc.return_dislike"] = false
+        return
+    end if
+    request = HttpClient.Get("https://returnyoutubedislikeapi.com/votes?videoId=" + videoId)
+    request.Cancellation(cancellation)
+    request.AttemptTimeoutMs(5000)
+    response = request.Await()
+    if not response.IsSuccess()
+        return
+    end if
+    json = response.Json()
+    if not IsAssociativeArray(json)
+        return
+    end if
+    if IsNumber(json["dislikes"])
+        details.dislikesText = VideoDetailsParser.FormatCount(Int(json["dislikes"]))
+    end if
+    if ValidString(details.likesText) = "" and IsNumber(json["likes"])
+        details.likesText = VideoDetailsParser.FormatCount(Int(json["likes"]))
+    end if
 end function

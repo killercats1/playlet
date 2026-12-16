@@ -512,6 +512,11 @@ namespace Locale
         SpeedValue = "Speed: %1"
         SpeedNormal = "Speed: Normal"
         PlayNow = "Play now"
+        NoBestPart = "This video has no most replayed part"
+        JumpedToBestPart = "Jumped to the most replayed part"
+        QualityTitle = "Quality"
+        QualityMessage = "Pick the video quality. It is also saved as your preferred quality."
+        QualitySet = "Quality: %1"
     end enum
 
     @locale
@@ -543,6 +548,7 @@ namespace Locale
         CommentsUnavailable = "Comments aren't available with this backend"
         LoadingComments = "Loading comments..."
         ScanToWatch = "Scan to watch on your phone"
+        Dislikes = "%1 dislikes (estimate)"
     end enum
 
     @locale
@@ -586,5 +592,20 @@ namespace Locale
         Relevance = "Relevance"
         ViewCount = "View count"
         Rating = "Rating"
+    end enum
+
+    @locale
+    enum SaveToPlaylist
+        Title = "Save to playlist"
+        NeedsAccount = "Sign in with a YouTube account to save to playlists"
+        Loading = "Loading your playlists..."
+        CouldNotLoad = "Couldn't load your playlists"
+        NewPlaylist = "New playlist"
+        ChooseMessage = "Pick a playlist. A check mark means the video is already in it (picking it takes the video out)."
+        NoPlaylistsMessage = "You have no playlists yet. Make a new one."
+        NameMessage = "Name of the new playlist (it starts private)"
+        CouldNotSave = "Couldn't save to the playlist"
+        SavedTo = "Saved to %1"
+        RemovedFrom = "Removed from %1"
     end enum
 end namespace

@@ -19,6 +19,7 @@ function Init()
     m.remainingLabel = m.top.findNode("remainingLabel")
     m.bullet = m.top.findNode("bullet")
     m.liveLabel = m.top.findNode("liveLabel")
+    m.heatmapGroup = m.top.findNode("heatmapGroup")
 
     ' translated once: code-assigned strings don't get the automatic XML lookup.
     m.rewindLiveText = Tr(Locale.VideoPlayer.RewindLiveTv)
@@ -32,11 +33,13 @@ function Init()
     m.top.ObserveField("focused", FuncName(OnFocusChange))
     m.top.ObserveField("glyph", FuncName(OnGlyph))
     m.top.ObserveField("sbFillBlend", FuncName(OnSbFillBlend))
+    m.top.ObserveField("heatmap", FuncName(OnHeatmap))
 
     Repaint()
 end function
 
 function Repaint() as void
+    m.heatmapGroup.visible = not m.top.isLive
     if m.top.isLive
         RenderLiveBar()
     else
@@ -185,6 +188,39 @@ function GlyphAssetName(glyph as integer) as string
         return "icon_replay"
     end if
     return ""
+end function
+
+' The "most replayed" graph: up to 100 faint bars standing on the track, taller where people rewatch.
+function OnHeatmap() as void
+    m.heatmapGroup.removeChildrenIndex(m.heatmapGroup.getChildCount(), 0)
+    values = m.top.heatmap
+    if not IsArray(values) or values.Count() = 0
+        return
+    end if
+    ' merge slices so there are at most 100 bars
+    groupSize = Int((values.Count() + 99) / 100)
+    if groupSize < 1
+        groupSize = 1
+    end if
+    barCount = Int((values.Count() + groupSize - 1) / groupSize)
+    barWidth = 1144.0 / barCount
+    for bar = 0 to barCount - 1
+        peak = 0.0
+        for i = bar * groupSize to bar * groupSize + groupSize - 1
+            if i < values.Count() and IsNumber(values[i]) and values[i] > peak
+                peak = values[i]
+            end if
+        end for
+        height = Int(peak * 24)
+        if height >= 2
+            rect = m.heatmapGroup.createChild("Rectangle")
+            rect.color = "#EBEBEBFF"
+            rect.opacity = 0.25
+            rect.width = barWidth + 0.5
+            rect.height = height
+            rect.translation = [bar * barWidth, -2 - height]
+        end if
+    end for
 end function
 
 ' A SponsorBlock tint overrides the red fill; an empty (fully transparent) value keeps the red.

@@ -1,0 +1,176 @@
+import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/components/JobSystem/Jobs.bs"
+import "pkg:/components/JobSystem/JobSystem.bs"
+import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/Logging.bs"
+import "pkg:/source/utils/Types.bs"
+
+' "Save to playlist": loads the YouTube account's playlists, shows them in a dialog (a check mark on the ones
+' that already hold the video, choosing one of those takes it out), plus "New playlist" (named with the
+' keyboard). The result shows as a small card at the top right. Used by the long-press menu and the player.
+
+' Start the flow for video (a content node with a videoId). jobQueue / profile / videoQueue: the caller's nodes.
+function SaveToPlaylistOpen(video as object, jobQueue as object, profile as dynamic, videoQueue as object) as void
+    videoId = ""
+    if video <> invalid
+        videoId = ValidString(video.videoId)
+    end if
+    if videoId = "" or profile = invalid or profile.type <> "youtube"
+        m.saveToPlaylistFlow = { video: video, busy: false }
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.NeedsAccount), videoQueue)
+        return
+    end if
+    if m.saveToPlaylistFlow <> invalid and m.saveToPlaylistFlow.busy = true
+        return
+    end if
+    m.saveToPlaylistFlow = {
+        video: video
+        videoId: videoId
+        jobQueue: jobQueue
+        profile: profile
+        videoQueue: videoQueue
+        playlists: []
+        busy: true
+    }
+    SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.Loading), videoQueue)
+    callback = JobSystem.CreateCallback(OnSaveToPlaylistListDone)
+    JobSystem.QueueJob(jobQueue, Jobs.SaveToPlaylistJob, { action: "list", videoId: videoId, profile: profile }, callback)
+end function
+
+function OnSaveToPlaylistListDone(event as object) as void
+    JobSystem.UnobserveCallback(event.getRoSGNode())
+    flow = m.saveToPlaylistFlow
+    if flow = invalid
+        return
+    end if
+    flow.busy = false
+    info = event.getInfo()
+    if info.success <> true
+        LogWarn("Loading playlists failed:", info.error)
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.CouldNotLoad), flow.videoQueue)
+        return
+    end if
+    flow.playlists = ValidArray(info.data.playlists)
+
+    buttons = []
+    for each playlist in flow.playlists
+        title = ValidString(playlist.title)
+        if playlist.contains = true
+            title = "✓ " + title
+        end if
+        buttons.Push(title)
+    end for
+    buttons.Push(Tr(Locale.SaveToPlaylist.NewPlaylist))
+    buttons.Push(Tr(Locale.Buttons.Cancel))
+
+    message = Tr(Locale.SaveToPlaylist.ChooseMessage)
+    if flow.playlists.Count() = 0
+        message = Tr(Locale.SaveToPlaylist.NoPlaylistsMessage)
+    end if
+    dialog = DialogUtils.ShowDialogEx({
+        title: Tr(Locale.SaveToPlaylist.Title)
+        message: message
+        buttons: buttons
+    })
+    if dialog = invalid
+        return
+    end if
+    dialog.observeFieldScoped("buttonSelected", FuncName(OnSaveToPlaylistChoice))
+end function
+
+function OnSaveToPlaylistChoice(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    index = event.getData()
+    dialog.close = true
+    flow = m.saveToPlaylistFlow
+    if flow = invalid
+        return
+    end if
+    if index >= 0 and index < flow.playlists.Count()
+        playlist = flow.playlists[index]
+        SaveToPlaylistEdit(playlist, playlist.contains = true)
+    else if index = flow.playlists.Count()
+        SaveToPlaylistAskName()
+    end if
+end function
+
+function SaveToPlaylistEdit(playlist as object, remove as boolean) as void
+    flow = m.saveToPlaylistFlow
+    action = "add"
+    if remove
+        action = "remove"
+    end if
+    flow.busy = true
+    callback = JobSystem.CreateCallback(OnSaveToPlaylistEditDone)
+    callback.addFields({ playlistTitle: ValidString(playlist.title), removed: remove })
+    JobSystem.QueueJob(flow.jobQueue, Jobs.SaveToPlaylistJob, { action: action, videoId: flow.videoId, profile: flow.profile, playlistId: playlist.id }, callback)
+end function
+
+function SaveToPlaylistAskName() as void
+    keyboardDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    keyboardDialog.title = Tr(Locale.SaveToPlaylist.NewPlaylist)
+    keyboardDialog.message = [Tr(Locale.SaveToPlaylist.NameMessage)]
+    keyboardDialog.buttons = [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)]
+    keyboardDialog.observeFieldScoped("buttonSelected", FuncName(OnSaveToPlaylistName))
+    m.top.getScene().dialog = keyboardDialog
+end function
+
+function OnSaveToPlaylistName(event as object) as void
+    keyboard = event.getRoSGNode()
+    keyboard.unobserveFieldScoped("buttonSelected")
+    title = ValidString(keyboard.text).Trim()
+    keyboard.close = true
+    flow = m.saveToPlaylistFlow
+    if flow = invalid or event.getData() <> 0 or title = ""
+        return
+    end if
+    flow.busy = true
+    callback = JobSystem.CreateCallback(OnSaveToPlaylistEditDone)
+    callback.addFields({ playlistTitle: title, removed: false })
+    JobSystem.QueueJob(flow.jobQueue, Jobs.SaveToPlaylistJob, { action: "create", videoId: flow.videoId, profile: flow.profile, title: title }, callback)
+end function
+
+function OnSaveToPlaylistEditDone(event as object) as void
+    callback = event.getRoSGNode()
+    JobSystem.UnobserveCallback(callback)
+    flow = m.saveToPlaylistFlow
+    if flow = invalid
+        return
+    end if
+    flow.busy = false
+    info = event.getInfo()
+    if info.success <> true
+        LogWarn("Saving to playlist failed:", info.error)
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.CouldNotSave), flow.videoQueue)
+        return
+    end if
+    if callback.removed = true
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.RemovedFrom).Replace("%1", callback.playlistTitle), flow.videoQueue)
+    else
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.SavedTo).Replace("%1", callback.playlistTitle), flow.videoQueue)
+    end if
+end function
+
+' The small card at the top right (the "Added to queue" card) with heading.
+function SaveToPlaylistCard(heading as string, videoQueue as dynamic) as void
+    if videoQueue = invalid
+        return
+    end if
+    notifications = videoQueue.notifications
+    if notifications = invalid
+        return
+    end if
+    notification = notifications.findNode("SaveToPlaylistNotification")
+    if notification = invalid
+        notification = notifications.createChild("VideoQueueNotification")
+        notification.id = "SaveToPlaylistNotification"
+    end if
+    flow = m.saveToPlaylistFlow
+    if flow <> invalid and flow.video <> invalid
+        notification.content = flow.video
+    end if
+    notification.heading = heading
+    notification.hintVisible = false
+    notification.show = true
+end function

@@ -5,6 +5,7 @@ import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/components/Services/FeedFilters/FeedFilters.bs"
 import "pkg:/components/Services/Innertube/Constants.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
+import "pkg:/components/VideoFeed/SaveToPlaylistFlow.bs"
 import "pkg:/components/VideoPlayer/Lounge.bs"
 import "pkg:/components/VideoPlayerDev/ErrorDialogController.bs"
 import "pkg:/components/VideoPlayerDev/PlaybackTelemetry.bs"
@@ -111,6 +112,13 @@ function Initialize()
     m.likeStatusFetched = false
     ' the video's chapters, read once when its info arrives (the full info is large to copy on every tick)
     m.videoChapters = invalid
+    ' the "most replayed" spot (ms) for the flame button, -1 when the video has none
+    m.bestPartMs = -1
+    ' Save to playlist flow state (SaveToPlaylistFlow.bs)
+    m.saveToPlaylistFlow = invalid
+    ' the album art screen's lyrics: the job, and how far the text can scroll (px, 0 = no lyrics)
+    m.lyricsJob = invalid
+    m.lyricsScrollRange = 0
     ' whether Playlet changed the device's playback speed (at normal speed it's left alone otherwise)
     m.speedTouched = false
     ' the autoplay countdown dialog while it shows
@@ -336,6 +344,7 @@ function PushTransportToRenderers() as void
     m.trickPlayBar.glyph = m.transport.glyph
     m.trickPlayBar.isLive = isLive
     m.trickPlayBar.positionMs = m.transport.positionMs
+    ScrollLyrics()
     m.trickPlayBar.durationMs = m.transport.durationMs
 
     if mode <> TransportController.Mode.Idle or isLive
@@ -652,6 +661,13 @@ function ActivateButton(index as integer) as void
         CyclePlaybackSpeed()
     else if index = PlayerCoordinatorLogic.PlayerButton.WatchLater
         SaveToWatchLater()
+    else if index = PlayerCoordinatorLogic.PlayerButton.SaveToPlaylist
+        SaveToPlaylistOpen(m.top.content, m.jobQueue, CurrentProfile(), m.videoQueue)
+        ArmAutoHide()
+    else if index = PlayerCoordinatorLogic.PlayerButton.Quality
+        ShowQualityDialog()
+    else if index = PlayerCoordinatorLogic.PlayerButton.BestPart
+        JumpToBestPart()
     end if
     SyncFocus()
 end function
@@ -1901,6 +1917,97 @@ function OnVideoContentJobDone(event as object) as void
     else
         m.videoChapters = invalid
     end if
+    heatmap = metadata.heatmap
+    if IsAssociativeArray(heatmap) and IsArray(heatmap.values) and not isLive
+        m.trickPlayBar.heatmap = heatmap.values
+        m.bestPartMs = ValidInt(heatmap.bestMs)
+    else
+        m.trickPlayBar.heatmap = []
+        m.bestPartMs = -1
+    end if
+    m.buttonRow.bestPartAvailable = m.bestPartMs > 0
+end function
+
+''-------------------------------------------------------------------------------
+' Jump to the best part (the flame): seeks to the video's "most replayed" spot. Quality (HD): picks the
+' preferred quality and reloads the video where it is.
+'-------------------------------------------------------------------------------
+function JumpToBestPart() as void
+    if m.bestPartMs <= 0
+        m.buttonRow.statusText = Tr(Locale.Player.NoBestPart)
+        m.buttonRow.nudge = true
+        ArmAutoHide()
+        return
+    end if
+    m.buttonRow.statusText = Tr(Locale.Player.JumpedToBestPart)
+    ApplySeek(m.bestPartMs)
+    ArmAutoHide()
+end function
+
+function QualityChoices() as object
+    return ["auto", "2160p", "1440p", "1080p", "720p", "480p", "360p"]
+end function
+
+function ShowQualityDialog() as void
+    if m.preferences = invalid
+        m.buttonRow.nudge = true
+        return
+    end if
+    current = ValidString(m.preferences["playback.preferred_quality"])
+    buttons = []
+    for each choice in QualityChoices()
+        label = choice
+        if choice = "auto"
+            label = Tr(Locale.Settings.AutoQuality)
+        end if
+        if choice = current or (current = "" and choice = "auto")
+            label = "✓ " + label
+        end if
+        buttons.Push(label)
+    end for
+    buttons.Push(Tr(Locale.Buttons.Cancel))
+    dialog = DialogUtils.ShowDialogEx({
+        title: Tr(Locale.Player.QualityTitle)
+        message: Tr(Locale.Player.QualityMessage)
+        buttons: buttons
+    })
+    if dialog <> invalid
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnQualityChosen))
+    end if
+end function
+
+function OnQualityChosen(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    index = event.getData()
+    dialog.close = true
+    choices = QualityChoices()
+    if index < 0 or index >= choices.Count() or m.onCloseCalled = true
+        return
+    end if
+    choice = choices[index]
+    if choice = ValidString(m.preferences["playback.preferred_quality"])
+        return
+    end if
+    m.preferences["playback.preferred_quality"] = choice
+    label = choice
+    if choice = "auto"
+        label = Tr(Locale.Settings.AutoQuality)
+    end if
+    m.buttonRow.statusText = Tr(Locale.Player.QualitySet).Replace("%1", label)
+    ReloadAtCurrentPosition()
+end function
+
+' Load the same video again (new streams for the new quality), starting where it is now.
+function ReloadAtCurrentPosition() as void
+    content = m.top.content
+    if content = invalid or content.Live = true
+        return
+    end if
+    content.timestamp = Int(m.top.position)
+    content.percentDurationWatched = 0
+    m.top.control = VideoControl.stop
+    StartVideoContentJob(content)
 end function
 
 ' The coordinator-owned SB job callback (node scope). Hands the result to the controller (it stores segments),
@@ -2058,6 +2165,7 @@ function StartMusicMode(content as object) as void
         preferences = m.top.preferences
         m.isMusicSong = preferences = invalid or preferences["misc.spotify_album_art"] <> false
     end if
+    HideLyrics()
     if m.isMusicSong
         artist = ""
         if content.hasField("_author")
@@ -2080,6 +2188,74 @@ function ShowLargeMusicArt(content as object) as void
     if art <> ""
         m.musicMode.findNode("musicArt").uri = art
     end if
+    LoadLyrics(content)
+end function
+
+' Lyrics on the album art screen: asked for once the song's YouTube match is known.
+function LoadLyrics(content as object) as void
+    if m.lyricsJob <> invalid
+        m.lyricsJob.cancel = true
+    end if
+    m.lyricsJob = JobSystem.CreateCallback(OnLyricsJobDone)
+    JobSystem.QueueJob(m.jobQueue, Jobs.LyricsJob, { videoId: ValidString(content.videoId) }, m.lyricsJob)
+end function
+
+function OnLyricsJobDone(event as object) as void
+    JobSystem.UnobserveCallback(event.getRoSGNode())
+    m.lyricsJob = invalid
+    info = event.getInfo()
+    if info.success <> true or not m.isMusicSong or m.musicMode = invalid
+        return
+    end if
+    text = ValidString(info.data.text)
+    source = ValidString(info.data.source)
+    if source <> ""
+        text += `\n\n` + source
+    end if
+    label = m.musicMode.findNode("lyricsLabel")
+    label.text = text
+    label.translation = [0, 0]
+    m.musicMode.findNode("musicInfo").translation = [610, 110]
+    m.musicMode.findNode("musicHint").visible = false
+    m.musicMode.findNode("lyricsBox").visible = true
+    m.lyricsScrollRange = label.boundingRect().height - 280
+    if m.lyricsScrollRange < 0
+        m.lyricsScrollRange = 0
+    end if
+    ScrollLyrics()
+end function
+
+function HideLyrics() as void
+    if m.lyricsJob <> invalid
+        m.lyricsJob.cancel = true
+        m.lyricsJob = invalid
+    end if
+    m.lyricsScrollRange = 0
+    if m.musicMode = invalid
+        return
+    end if
+    m.musicMode.findNode("lyricsBox").visible = false
+    m.musicMode.findNode("lyricsLabel").text = ""
+    m.musicMode.findNode("musicHint").visible = true
+    m.musicMode.findNode("musicInfo").translation = [610, 250]
+end function
+
+' Unsynced lyrics follow the song roughly: the text scrolls evenly from 8% to 92% of the song.
+function ScrollLyrics() as void
+    if m.lyricsScrollRange <= 0 or not m.isMusicSong
+        return
+    end if
+    durationMs = m.trickPlayBar.durationMs
+    if durationMs <= 0
+        return
+    end if
+    progress = (m.trickPlayBar.positionMs - durationMs * 0.08) / (durationMs * 0.84)
+    if progress < 0
+        progress = 0
+    else if progress > 1
+        progress = 1
+    end if
+    m.musicMode.findNode("lyricsLabel").translation = [0, -Int(progress * m.lyricsScrollRange)]
 end function
 
 function UpdateMusicModeVisible() as void
@@ -2413,7 +2589,7 @@ function OnClose() as void
     end if
 
     try
-        m.top.control = VideoControl.Stop
+        m.top.control = VideoControl.stop
     catch error
         m.playbackTelemetry.ReportStopFailure(error)
     end try

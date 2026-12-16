@@ -139,8 +139,15 @@ function OnDetailsJobDone(event as object) as void
     if stats.Count() > 0
         m.statsLabel.text = stats.Join(" • ")
     end if
+    votes = []
     if details.likesText <> ""
-        m.likesLabel.text = Tr(Locale.VideoDetails.Likes).Replace("%1", details.likesText)
+        votes.Push(Tr(Locale.VideoDetails.Likes).Replace("%1", details.likesText))
+    end if
+    if ValidString(details.dislikesText) <> ""
+        votes.Push(Tr(Locale.VideoDetails.Dislikes).Replace("%1", details.dislikesText))
+    end if
+    if votes.Count() > 0
+        m.likesLabel.text = votes.Join(" • ")
     end if
     m.descriptionLabel.text = details.description
     m.descriptionLabel.focusable = details.description <> ""

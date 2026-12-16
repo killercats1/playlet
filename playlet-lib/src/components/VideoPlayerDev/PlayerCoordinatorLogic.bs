@@ -57,6 +57,9 @@ namespace PlayerCoordinatorLogic
         SleepTimer = 7
         Speed = 8
         WatchLater = 9
+        SaveToPlaylist = 10
+        Quality = 11
+        BestPart = 12
     end enum
 
     ' The two focus targets above/at the trackbar: the bar itself (Left/Right scrub, the cursor grows) and the

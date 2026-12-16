@@ -366,6 +366,13 @@
         defaultValue: true,
       },
       {
+        displayText: "Show dislike counts",
+        key: "misc.return_dislike",
+        description: "Show an estimated dislike count on the video details page, from the Return YouTube Dislike project (it is sent the video's ID).",
+        type: "boolean",
+        defaultValue: true,
+      },
+      {
         displayText: "Run self-test",
         key: "misc.self_test",
         description: "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.",

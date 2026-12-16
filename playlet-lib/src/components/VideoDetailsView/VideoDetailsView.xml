@@ -39,7 +39,7 @@
             <Label id="statsLabel" width="370" wrap="true" maxLines="2" color="0xAAAAAA">
                 <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" />
             </Label>
-            <Label id="likesLabel" width="370" color="0xAAAAAA">
+            <Label id="likesLabel" width="370" wrap="true" maxLines="2" color="0xAAAAAA">
                 <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" />
             </Label>
         </LayoutGroup>

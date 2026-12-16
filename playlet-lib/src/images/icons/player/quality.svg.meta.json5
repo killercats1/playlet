@@ -1,0 +1,11 @@
+{
+  outputs: [
+    {
+      outputFilePath: 'images/icons/player/quality.png',
+      width: 63,
+      height: 63,
+      outputHash: 'c540575f7010c0206a453183514bca62',
+    },
+  ],
+  inputHash: 'a219a69e1657f79fb34cd01b5128ddb4',
+}

@@ -1,0 +1,11 @@
+{
+  outputs: [
+    {
+      outputFilePath: 'images/icons/player/best-part.png',
+      width: 63,
+      height: 63,
+      outputHash: '353241bce163297d7219239a7e4a658c',
+    },
+  ],
+  inputHash: '94bb20bb9225bd0728f92ce9a09fb471',
+}

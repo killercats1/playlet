@@ -21,8 +21,11 @@
         <field id="sbBarUri" type="uri" alias="trackBg.uri" />
         <field id="sbFillBlend" type="color" />
         <field id="chapterText" type="string" alias="chapterLabel.text" />
+        <!-- "most replayed" graph: 0..1 per slice of the video, drawn as faint bars above the track; [] hides it -->
+        <field id="heatmap" type="array" />
     </interface>
     <children>
+        <Group id="heatmapGroup" />
         <Poster id="trackBg"
             uri="pkg:/images/player/osd_sliderControl_small.$$RES$$.9.png"
             width="1144" height="12" opacity="0.3" loadDisplayMode="noScale" />

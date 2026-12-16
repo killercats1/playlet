@@ -86,7 +86,7 @@
                 loadWidth="640" loadHeight="640"
                 translation="[110, 140]"
                 loadDisplayMode="scaleToFit" />
-            <LayoutGroup translation="[610, 250]" layoutDirection="vert" itemSpacings="[14]">
+            <LayoutGroup id="musicInfo" translation="[610, 250]" layoutDirection="vert" itemSpacings="[14]">
                 <Label id="musicTitle" width="590" wrap="true" maxLines="3" color="0xF1F1F1FF">
                     <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="44" />
                 </Label>
@@ -97,6 +97,12 @@
                     <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" />
                 </Label>
             </LayoutGroup>
+            <!-- the song's lyrics (YouTube Music), scrolled along with the song; the title moves up for them -->
+            <Group id="lyricsBox" translation="[610, 320]" clippingRect="[0, 0, 600, 300]" visible="false">
+                <Label id="lyricsLabel" width="590" wrap="true" lineSpacing="4" color="0xB3B3B3FF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="24" />
+                </Label>
+            </Group>
         </Group>
 
         <!-- ===================== Chrome group (the HUD, faded as one opacity unit) ===================== -->

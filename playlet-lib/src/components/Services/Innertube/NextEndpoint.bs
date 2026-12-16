@@ -62,6 +62,12 @@ namespace Innertube
             parsedResponse["chapters"] = videoChapters
         end if
 
+        ' "most replayed" graph for the progress bar
+        heatmap = Innertube.ParseNextHeatmap(payload)
+        if heatmap <> invalid
+            parsedResponse["heatmap"] = heatmap
+        end if
+
         ' Sometimes the title and author are missing in /player respnonse, so we get them here.
         ' But if we have an error, we don't need them, recommendedVideos is enough to play the
         ' next video, after showing the error dialog.
@@ -84,6 +90,122 @@ namespace Innertube
         end if
 
         return parsedResponse
+    end function
+
+    ' The "most replayed" graph: { values: [0..1 per slice], bestMs } or invalid. Reads the heatmap markers list
+    ' (frameworkUpdates' macroMarkersListEntity, or the older heatMarkers list on the player bar). bestMs is
+    ' the "Most replayed" label's spot, or else the loudest slice past the first 3% of the video.
+    function ParseNextHeatmap(payload as object) as dynamic
+        values = []
+        starts = []
+        bestMs = -1
+        markersList = Innertube.FindHeatmapList(payload["frameworkUpdates"], 14)
+        if IsAssociativeArray(markersList)
+            for each marker in ValidArray(markersList["markers"])
+                if IsAssociativeArray(marker)
+                    values.Push(Innertube.HeatNumber(marker["intensityScoreNormalized"]))
+                    starts.Push(Innertube.HeatNumber(marker["startMillis"]))
+                end if
+            end for
+            decorations = ObjectUtils.Dig(markersList, ["markersDecoration", "timedMarkerDecorations"])
+            if IsArray(decorations) and decorations.Count() > 0 and IsAssociativeArray(decorations[0])
+                bestMs = Innertube.HeatNumber(decorations[0]["visibleTimeRangeStartMillis"])
+                if bestMs <= 0
+                    bestMs = -1
+                end if
+            end if
+        else
+            heatMarkers = Innertube.FindHeatMarkers(payload["playerOverlays"], 16)
+            if IsArray(heatMarkers)
+                for each marker in heatMarkers
+                    renderer = ObjectUtils.Dig(marker, ["heatMarkerRenderer"])
+                    if IsAssociativeArray(renderer)
+                        values.Push(Innertube.HeatNumber(renderer["heatMarkerIntensityScoreNormalized"]))
+                        starts.Push(Innertube.HeatNumber(renderer["timeRangeStartMillis"]))
+                    end if
+                end for
+            end if
+        end if
+
+        if values.Count() < 10
+            return invalid
+        end if
+
+        if bestMs < 0
+            skip = Int(values.Count() * 0.03) + 1
+            bestValue = -1.0
+            for i = skip to values.Count() - 1
+                if values[i] > bestValue
+                    bestValue = values[i]
+                    bestMs = starts[i]
+                end if
+            end for
+        end if
+
+        return { values: values, bestMs: Int(bestMs) }
+    end function
+
+    ' A number from a JSON value that may be a string ("2130") or a number.
+    function HeatNumber(value as dynamic) as float
+        if IsString(value)
+            return Val(value)
+        else if IsNumber(value)
+            return value
+        end if
+        return 0
+    end function
+
+    ' The first markersList whose markerType is MARKER_TYPE_HEATMAP under data.
+    function FindHeatmapList(data as dynamic, depth as integer) as dynamic
+        if depth < 0
+            return invalid
+        end if
+        if IsAssociativeArray(data)
+            if ValidString(data["markerType"]) = "MARKER_TYPE_HEATMAP" and IsArray(data["markers"])
+                return data
+            end if
+            for each key in data
+                found = Innertube.FindHeatmapList(data[key], depth - 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        else if IsArray(data)
+            for each child in data
+                found = Innertube.FindHeatmapList(child, depth - 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        end if
+        return invalid
+    end function
+
+    ' The first "heatMarkers" list (older player bar format) under data.
+    function FindHeatMarkers(data as dynamic, depth as integer) as dynamic
+        if depth < 0
+            return invalid
+        end if
+        if IsAssociativeArray(data)
+            found = data["heatMarkers"]
+            if IsArray(found) and found.Count() > 0
+                return found
+            end if
+            for each key in data
+                found = Innertube.FindHeatMarkers(data[key], depth - 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        else if IsArray(data)
+            for each child in data
+                found = Innertube.FindHeatMarkers(child, depth - 1)
+                if found <> invalid
+                    return found
+                end if
+            end for
+        end if
+        return invalid
     end function
 
     ' The video's chapters, [{ title, startMs }] in order: YouTube's own chapter markers (the player bar's
