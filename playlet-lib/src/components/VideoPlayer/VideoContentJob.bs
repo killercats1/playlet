@@ -79,6 +79,7 @@ function ExecuteJob() as void
     cancellation = JobGetCancellation()
     ' a Spotify song whose YouTube match can't play (removed, blocked, sign-in only): its next-best match, twice
     spotifyRetries = 0
+    metadata = invalid
     while true
         if backend = "playlet"
 
