@@ -323,8 +323,8 @@ namespace Spotify
     end function
 
     function MatchFile(trackId as string) as string
-        ' "2": matches from before explicit songs were told apart (often the clean version) aren't used
-        return `cachefs:/spotify_match2_${trackId}.txt`
+        ' "3": matches from before (clean versions, songs matched on their first artist only) aren't used
+        return `cachefs:/spotify_match3_${trackId}.txt`
     end function
 
     ' The YouTube video for a "sp_" id ("" when nothing fits); any other id comes back as it is.
@@ -355,7 +355,7 @@ namespace Spotify
             end if
         end if
         if not IsAssociativeArray(info) and IsAssociativeArray(hints) and IsString(hints.title) and hints.title <> ""
-            info = { title: hints.title, artists: [ValidString(hints.author)], lengthSeconds: ValidInt(hints.lengthSeconds) }
+            info = { title: hints.title, artists: ValidString(hints.author).Split(", "), lengthSeconds: ValidInt(hints.lengthSeconds) }
         end if
         if not IsAssociativeArray(info)
             return ""
@@ -370,10 +370,25 @@ namespace Spotify
 
     ' YouTube Music's song search first (it tells the explicit version from the clean one), then YouTube's.
     function FindOnYouTube(info as object, cancellation as dynamic, bad = {} as object) as string
-        match = FindOnYouTubeMusic(info, cancellation, bad)
-        if match <> ""
-            return match
+        ' a song with several artists can be under any of them (the first is often a featured one)
+        artists = ValidArray(info.artists)
+        searches = artists.Count()
+        if searches > 3
+            searches = 3
         end if
+        if searches = 0
+            searches = 1
+        end if
+        for i = 0 to searches - 1
+            artist = ""
+            if i < artists.Count()
+                artist = ValidString(artists[i])
+            end if
+            match = FindOnYouTubeMusic(info, cancellation, bad, artist)
+            if match <> ""
+                return match
+            end if
+        end for
         match = FindWithYouTubeSearch(info, cancellation, bad)
         if match <> ""
             return match
@@ -397,16 +412,12 @@ namespace Spotify
     end function
 
     function BadFile(trackId as string) as string
-        return `cachefs:/spotify_bad_${trackId}.txt`
+        return `cachefs:/spotify_bad2_${trackId}.txt`
     end function
 
-    function FindOnYouTubeMusic(info as object, cancellation as dynamic, bad as object) as string
+    function FindOnYouTubeMusic(info as object, cancellation as dynamic, bad as object, artist as string) as string
         title = ValidString(info.title)
         artists = ValidArray(info.artists)
-        artist = ""
-        if artists.Count() > 0
-            artist = ValidString(artists[0])
-        end if
         shortTitle = CleanTitle(title)
         ' unknown (songs listed before this was remembered): treated as explicit, the original version
         explicit = not (IsBool(info.explicit) and info.explicit = false)
@@ -420,7 +431,7 @@ namespace Spotify
         for each song in result.songs
             score = -1000
             if not bad.DoesExist(song.videoId)
-                score = ScoreSong(song, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), explicit)
+                score = ScoreSong(song, rank, title, shortTitle, artists, ValidInt(info.lengthSeconds), explicit)
             end if
             if score > bestScore
                 bestScore = score
@@ -435,17 +446,29 @@ namespace Spotify
         return best
     end function
 
-    function ScoreSong(song as object, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer, explicit as boolean) as integer
+    function ScoreSong(song as object, rank as integer, title as string, shortTitle as string, artists as object, lengthSeconds as integer, explicit as boolean) as integer
         score = 10 - rank
         if score < 0
             score = 0
         end if
         songTitle = LCase(ValidString(song.title))
         subtitle = LCase(ValidString(song.subtitle))
-        if artist <> "" and subtitle.InStr(LCase(artist)) <> -1
-            score += 8
+        artistMatches = false
+        for each artist in artists
+            lowerArtist = LCase(ValidString(artist))
+            if lowerArtist <> "" and subtitle.InStr(lowerArtist) <> -1
+                artistMatches = true
+                exit for
+            end if
+        end for
+        titleMatches = shortTitle <> "" and songTitle.InStr(LCase(shortTitle)) <> -1
+        sameLength = lengthSeconds > 0 and song.lengthSeconds > 0 and Abs(song.lengthSeconds - lengthSeconds) <= 3
+        ' one of the song's artists, and its name or its length: not another artist's song of the same name
+        if not artistMatches or not (titleMatches or sameLength)
+            return -1000
         end if
-        if shortTitle <> "" and songTitle.InStr(LCase(shortTitle)) <> -1
+        score += 8
+        if titleMatches
             score += 6
         end if
         if lengthSeconds > 0 and song.lengthSeconds > 0
@@ -512,7 +535,7 @@ namespace Spotify
                 for each item in feed.items
                     score = -1000
                     if IsAssociativeArray(item) and not bad.DoesExist(ValidString(item.videoId))
-                        score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), not (IsBool(info.explicit) and info.explicit = false))
+                        score = ScoreResult(item, rank, title, shortTitle, artists, ValidInt(info.lengthSeconds), not (IsBool(info.explicit) and info.explicit = false))
                     end if
                     if score > bestScore
                         bestScore = score
@@ -531,7 +554,7 @@ namespace Spotify
     end function
 
     ' How well a search result fits the song: the artist's own "- Topic" upload of the same length wins.
-    function ScoreResult(item as dynamic, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer, explicit = true as boolean) as integer
+    function ScoreResult(item as dynamic, rank as integer, title as string, shortTitle as string, artists as object, lengthSeconds as integer, explicit = true as boolean) as integer
         if not IsAssociativeArray(item) or ValidString(item.type) <> "video" or not IsString(item.videoId) or item.videoId.Len() <> 11
             return -1000
         end if
@@ -544,20 +567,30 @@ namespace Spotify
         end if
         author = LCase(ValidString(item.author))
         videoTitle = LCase(ValidString(item.title))
-        lowerArtist = LCase(artist)
-        if lowerArtist <> ""
-            if author = lowerArtist + " - topic"
-                score += 15
-            else if author.InStr(lowerArtist) <> -1
-                score += 8
-            else if videoTitle.InStr(lowerArtist) <> -1
-                score += 3
+        artistScore = 0
+        for each artist in artists
+            lowerArtist = LCase(ValidString(artist))
+            if lowerArtist <> ""
+                if author = lowerArtist + " - topic"
+                    artistScore = 15
+                else if author.InStr(lowerArtist) <> -1 and artistScore < 8
+                    artistScore = 8
+                else if videoTitle.InStr(lowerArtist) <> -1 and artistScore < 3
+                    artistScore = 3
+                end if
             end if
+        end for
+        score += artistScore
+        titleMatches = shortTitle <> "" and videoTitle.InStr(LCase(shortTitle)) <> -1
+        videoLength = ValidInt(item.lengthSeconds)
+        sameLength = lengthSeconds > 0 and videoLength > 0 and Abs(videoLength - lengthSeconds) <= 3
+        ' one of the song's artists (channel or title), and its name or its length
+        if artistScore = 0 or not (titleMatches or sameLength)
+            return -1000
         end if
-        if shortTitle <> "" and videoTitle.InStr(LCase(shortTitle)) <> -1
+        if titleMatches
             score += 6
         end if
-        videoLength = ValidInt(item.lengthSeconds)
         if lengthSeconds > 0 and videoLength > 0
             difference = Abs(videoLength - lengthSeconds)
             if difference <= 3
