@@ -135,8 +135,8 @@ namespace Innertube
             "buttonCardViewModel": ParseNotImplemented
             ' to show chapters of a particular video in the search results
             "horizontalCardListRenderer": ParseNotImplemented
-            ' expandableTabRenderer contains the search tab with a channel. Ignored.
-            "expandableTabRenderer": ParseNotImplemented
+            ' expandableTabRenderer is a channel's search tab: its results when it's the selected tab
+            "expandableTabRenderer": ParseTabRenderer
             ' Shows a view of an official channel (like an artist) with tracks or albums.
             ' Shows up in search results. Safe to ignore since the channel itself will also
             ' be shown in the search results, so this is kind of a duplicate.

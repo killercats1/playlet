@@ -1,4 +1,5 @@
 import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/components/Services/DeArrow/DeArrow.bs"
 import "pkg:/components/Services/Invidious/InvidiousService.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
 
@@ -98,6 +99,15 @@ function ExecuteJob() as void
                     itemNodes.Push(itemNode)
                 end if
             end for
+
+            if input.dearrow = true
+                DeArrow.ApplyToNodes(itemNodes, cancellation)
+                if JobIsCancelled()
+                    feedContentNode.loadState = FeedLoadState.None
+                    JobCancel()
+                    return
+                end if
+            end if
 
             RemovePlaceHolderItems(feedContentNode)
 
@@ -250,6 +260,8 @@ function RemoveSingleFailedRow(error as dynamic, feedSource as object, feedSourc
     isError = isError or ValidString(feedSource.id).StartsWith("inv_auth_home_shelf") or feedSource.id = "inv_auth_continue_watching"
     isError = isError or feedSource.id = "inv_auth_channels"
     isError = isError or ValidString(feedSource.id).StartsWith("inv_auth_topic_shelf")
+    ' Spotify rows (not signed in, nothing found): no row
+    isError = isError or ValidString(feedSource.id).StartsWith("spotify_") or ValidString(feedSource.id).StartsWith("home_spotify_")
     if not isError
         return false
     end if

@@ -3,6 +3,7 @@ import "pkg:/components/JobSystem/Jobs.bs"
 import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/components/Navigation/Navigation.bs"
 import "pkg:/components/Services/SearchHistory/SearchHistoryUtils.bs"
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
 import "pkg:/source/utils/CryptoUtils.bs"
 import "pkg:/source/utils/ErrorUtils.bs"
 import "pkg:/source/utils/FocusManagement.bs"
@@ -227,10 +228,27 @@ function Search(text as string)
         end if
     end for
 
-    m.rowList.feeds = [{
+    feeds = [{
         "title": `${Tr(Locale.NavBar.Search)} - ${text}`
         "feedSources": [feedSource]
     }]
+    ' with Spotify connected, its songs and albums come first
+    if Spotify.IsConnected()
+        feeds.Unshift({
+            "title": Tr(Locale.Spotify.ConnectedAs).Replace("%1", text)
+            "feedSources": [{
+                "id": `spotify_search_${CryptoUtils.GetMd5(text)}`
+                "title": "Spotify"
+                "apiType": "Invidious"
+                "endpoint": "spotify_rows"
+                "queryParams": {
+                    "kind": "search"
+                    "q": text
+                }
+            }]
+        })
+    end if
+    m.rowList.feeds = feeds
 end function
 
 function OnSearchContentReady() as void

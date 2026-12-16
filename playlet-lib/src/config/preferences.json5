@@ -373,6 +373,13 @@
         defaultValue: true,
       },
       {
+        displayText: "Community titles and thumbnails (DeArrow)",
+        key: "misc.dearrow",
+        description: "Replace clickbait titles and thumbnails in feeds with ones the DeArrow community wrote. Rows load a little slower, and each video's ID is sent to sponsor.ajay.app.",
+        type: "boolean",
+        defaultValue: false,
+      },
+      {
         displayText: "Run self-test",
         key: "misc.self_test",
         description: "Playlet checks your sign-in, feeds, search and whether videos and Shorts would play, and shows what works. Send a photo of the results when something is broken.",

@@ -23,6 +23,8 @@ function Init()
     m.authorLabel = m.top.findNode("authorLabel")
     m.subCountLabel = m.top.findNode("subCountLabel")
     m.subscribeButton = m.top.findNode("subscribeButton")
+    m.searchButton = m.top.findNode("searchButton")
+    m.channelFeeds = invalid
     m.rowList = m.top.FindNode("rowList")
     m.rowList.focusable = true
     m.rowList.screen = m.top
@@ -38,8 +40,14 @@ end function
 function OnNodeready()
     m.rowList@.BindNode()
 
-    SetNavigation(m.rowList, RemoteKeys.Up, m.subscribeButton)
+    SetNavigation(m.rowList, RemoteKeys.Up, m.searchButton)
     SetNavigation(m.subscribeButton, RemoteKeys.Down, m.rowList)
+    SetNavigation(m.subscribeButton, RemoteKeys.Left, m.searchButton)
+    SetNavigation(m.searchButton, RemoteKeys.Right, m.subscribeButton)
+    SetNavigation(m.searchButton, RemoteKeys.Down, m.rowList)
+
+    m.searchButton.text = Tr(Locale.NavBar.Search)
+    DisposableObserveFieldScoped(m.searchButton, "buttonSelected", FuncName(OnSearchButtonSelected))
 
     m.subscribeButton.text = Tr(Locale.Buttons.Subscribe)
     DisposableObserveFieldScoped(m.subscribeButton, "buttonSelected", FuncName(OnSubscribeButtonSelected))
@@ -93,8 +101,53 @@ function OnContentSet() as void
     if (authorId <> m.authorId or author <> m.author) and IsArray(content.tabs)
         m.authorId = authorId
         m.author = author
-        m.rowList.feeds = CreateChannelFeeds(m.authorId, author, content.tabs, content.tabsParams, content.tabsTitles)
+        m.channelFeeds = CreateChannelFeeds(m.authorId, author, content.tabs, content.tabsParams, content.tabsTitles)
+        m.rowList.feeds = m.channelFeeds
     end if
+end function
+
+' Search inside the channel: the words from the keyboard, then a results row on top of the channel's rows.
+function OnSearchButtonSelected() as void
+    if m.authorId = ""
+        return
+    end if
+    keyboardDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    keyboardDialog.title = Tr(Locale.ChannelSearch.Title).Replace("%1", m.author)
+    keyboardDialog.buttons = [Tr(Locale.NavBar.Search), Tr(Locale.Buttons.Cancel)]
+    keyboardDialog.observeFieldScoped("buttonSelected", FuncName(OnChannelSearchKeyboard))
+    m.top.getScene().dialog = keyboardDialog
+end function
+
+function OnChannelSearchKeyboard(event as object) as void
+    keyboard = event.getRoSGNode()
+    keyboard.unobserveFieldScoped("buttonSelected")
+    query = ValidString(keyboard.text).Trim()
+    keyboard.close = true
+    if event.getData() <> 0 or query = "" or m.authorId = ""
+        return
+    end if
+    feeds = [{
+        title: Tr(Locale.ChannelSearch.Results).Replace("%1", query)
+        feedSources: [{
+            "id": `inv_channel_search_${m.authorId}_${query}`
+            "title": `${m.author} - ${query}`
+            "apiType": "Invidious"
+            "endpoint": "channel_search"
+            "pathParams": {
+                "ucid": m.authorId
+            }
+            "queryParams": {
+                ' the channel page's search tab
+                "params": "EgZzZWFyY2jyBgQKAloA"
+                "query": query
+            }
+        }]
+    }]
+    if IsArray(m.channelFeeds)
+        feeds.Append(m.channelFeeds)
+    end if
+    m.rowList.feeds = feeds
+    NodeSetFocus(m.rowList, true)
 end function
 
 function CreateChannelFeeds(authorId as string, author as string, tabs as object, tabsParams as object, tabsTitles as object) as object

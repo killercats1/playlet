@@ -582,6 +582,7 @@ function LoadRowContent(contentNode as object) as void
         rowList: m.top
         feedContentNode: contentNode
         invidious: m.invidious
+        dearrow: m.preferences <> invalid and m.preferences["misc.dearrow"] = true
     }
 
     callback = JobSystem.CreateCallback(OnVideoRowListRowContentJobDone)

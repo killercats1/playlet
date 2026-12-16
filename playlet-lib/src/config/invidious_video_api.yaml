@@ -189,6 +189,14 @@ channel_courses:
   paginationType: Continuation
   tryCount: 3
 
+# Search inside a channel (Playlet backend only): params selects the search tab, query the words.
+channel_search:
+  title: Channel search
+  url: /api/v1/channels/{ucid}/search
+  responseHandler: ChannelVideosHandler
+  paginationType: Continuation
+  tryCount: 2
+
 # This is implemented only by Playlet backend.
 # Created because auto-generated channels don't have tabs except for "featured"
 channel_featured:

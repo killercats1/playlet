@@ -1469,6 +1469,10 @@ namespace Http
                 if not StringUtils.IsNullOrEmpty(params)
                     options.params = params
                 end if
+                searchQuery = request.query.query
+                if not StringUtils.IsNullOrEmpty(searchQuery)
+                    options.query = searchQuery
+                end if
 
                 ' sort by is a special sorting argument handled by Playlet backend.
                 ' It's a JSON object that could have the "params" key or "continuation"

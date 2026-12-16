@@ -608,4 +608,10 @@ namespace Locale
         SavedTo = "Saved to %1"
         RemovedFrom = "Removed from %1"
     end enum
+
+    @locale
+    enum ChannelSearch
+        Title = "Search %1"
+        Results = "Results for: %1"
+    end enum
 end namespace

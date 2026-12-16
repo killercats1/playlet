@@ -1864,5 +1864,13 @@
         <source>%1 dislikes (estimate)</source>
         <translation>%1 dislikes (estimate)</translation>
     </message>
+    <message>
+        <source>Search %1</source>
+        <translation>Search %1</translation>
+    </message>
+    <message>
+        <source>Results for: %1</source>
+        <translation>Results for: %1</translation>
+    </message>
 </context>
 </TS>

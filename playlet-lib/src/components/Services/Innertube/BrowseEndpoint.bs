@@ -22,6 +22,11 @@ namespace Innertube
             if not StringUtils.IsNullOrEmpty(params)
                 payload["params"] = params
             end if
+            ' a channel's search tab: the words to look for
+            query = OptionUtils.GetOrDefault(options, "query", "")
+            if not StringUtils.IsNullOrEmpty(query)
+                payload["query"] = query
+            end if
         end if
 
         request = HttpClient.Post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false&alt=json").JsonBody(payload)

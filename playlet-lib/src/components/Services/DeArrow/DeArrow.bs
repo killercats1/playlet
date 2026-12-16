@@ -1,0 +1,79 @@
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' DeArrow ("Community titles and thumbnails" setting, off by default): titles and thumbnails the DeArrow
+' community wrote for clickbait videos, from sponsor.ajay.app. Applied to a feed row's videos before they show.
+namespace DeArrow
+
+    const MAX_VIDEOS = 30
+
+    ' Asks for every video's branding at once (in parallel), then swaps in the community title / thumbnail.
+    function ApplyToNodes(nodes as object, cancellation as dynamic) as void
+        pending = []
+        for each node in nodes
+            if pending.Count() >= DeArrow.MAX_VIDEOS
+                exit for
+            end if
+            if node <> invalid and node.type = "video"
+                videoId = ValidString(node.videoId)
+                if videoId <> "" and not videoId.StartsWith("sp_")
+                    request = HttpClient.Get("https://sponsor.ajay.app/api/branding?videoID=" + videoId)
+                    request.AttemptTimeoutMs(4000)
+                    request.RetryCount(0)
+                    request.CacheForSeconds(3600)
+                    request.NoTelemetry()
+                    request.Cancellation(cancellation)
+                    pending.Push({ node: node, videoId: videoId, response: request.Send() })
+                end if
+            end if
+        end for
+
+        for each entry in pending
+            response = entry.response.Await()
+            if response.IsSuccess()
+                DeArrow.ApplyBranding(entry.node, entry.videoId, response.Json())
+            end if
+        end for
+    end function
+
+    function ApplyBranding(node as object, videoId as string, branding as dynamic) as void
+        if not IsAssociativeArray(branding)
+            return
+        end if
+        for each title in ValidArray(branding["titles"])
+            if IsAssociativeArray(title) and DeArrow.IsTrusted(title)
+                if title["original"] = true
+                    exit for
+                end if
+                text = ValidString(title["title"]).Trim()
+                ' a leading ">" means "don't auto-format"
+                if text.StartsWith(">")
+                    text = text.Mid(1).Trim()
+                end if
+                if text <> ""
+                    node.title = text
+                end if
+                exit for
+            end if
+        end for
+        for each thumbnail in ValidArray(branding["thumbnails"])
+            if IsAssociativeArray(thumbnail) and DeArrow.IsTrusted(thumbnail)
+                if thumbnail["original"] <> true and IsNumber(thumbnail["timestamp"])
+                    node.thumbnail = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=" + videoId + "&time=" + Str(thumbnail["timestamp"]).Trim()
+                end if
+                exit for
+            end if
+        end for
+    end function
+
+    ' a submission the community stands behind: locked, or not voted down
+    function IsTrusted(submission as object) as boolean
+        if submission["locked"] = true
+            return true
+        end if
+        votes = submission["votes"]
+        return IsNumber(votes) and votes >= 0
+    end function
+
+end namespace

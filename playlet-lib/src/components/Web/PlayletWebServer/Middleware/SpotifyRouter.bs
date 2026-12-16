@@ -125,6 +125,11 @@ namespace Http
                 return true
             end if
 
+            if kind = "search"
+                m.SendSearch(response, ValidString(context.request.query.q))
+                return true
+            end if
+
             page = m.TrackPage(kind, 0)
             if page.error <> invalid
                 m.SendError(response, ValidInt(page.status), page.error)
@@ -176,6 +181,8 @@ namespace Http
                 page = m.TrackPage(id, offset)
                 playlist.title = page.title
                 playlist.author = Spotify.GetDisplayName()
+            else if id.StartsWith("album_")
+                page = m.AlbumTracks(id.Mid(Len("album_")), playlist)
             else
                 page = m.PlaylistTracks(id, offset)
                 if offset = 0
@@ -298,6 +305,103 @@ namespace Http
                 return entry
             end if
             return invalid
+        end function
+
+        ' Songs and albums matching q (Spotify search, 10 of each), for the Search screen's Spotify row.
+        private function SendSearch(response as object, q as string) as void
+            if q.Trim() = ""
+                m.SendError(response, 404, "Nothing to search")
+                return
+            end if
+            json = Spotify.ApiGet("/search?type=track,album&limit=10&q=" + q.EncodeUriComponent())
+            if json.error <> invalid
+                m.SendError(response, ValidInt(json.status), json.error)
+                return
+            end if
+            items = []
+            index = 0
+            if IsAssociativeArray(json.tracks)
+                for each track in ValidArray(json.tracks.items)
+                    video = Spotify.TrackToVideo(track, index)
+                    if video <> invalid
+                        items.Push(video)
+                        index += 1
+                    end if
+                end for
+            end if
+            if IsAssociativeArray(json.albums)
+                for each album in ValidArray(json.albums.items)
+                    item = m.AlbumItem(album)
+                    if item <> invalid
+                        items.Push(item)
+                    end if
+                end for
+            end if
+            if items.Count() = 0
+                m.SendError(response, 404, "Nothing found on Spotify")
+                return
+            end if
+            response.Json({ "items": items })
+        end function
+
+        ' A Spotify album as a Playlet playlist tile (SPOTIFY_album_<id>).
+        private function AlbumItem(album as dynamic) as dynamic
+            if not IsAssociativeArray(album) or not IsString(album.id)
+                return invalid
+            end if
+            item = {
+                "type": "playlist"
+                "playlistId": Spotify.PLAYLIST_ID_PREFIX + "album_" + album.id
+                "title": ValidString(album.name)
+                "author": m.ArtistNames(album.artists)
+                "videoCount": ValidInt(album.total_tracks)
+            }
+            image = Spotify.PickImage(album.images)
+            if image <> ""
+                item.playlistThumbnail = image
+            end if
+            return item
+        end function
+
+        ' An album's songs (up to 50), filling in the playlist's title, artist and cover.
+        private function AlbumTracks(albumId as string, playlist as object) as object
+            album = Spotify.ApiGet("/albums/" + albumId)
+            if album.error <> invalid
+                return album
+            end if
+            playlist.title = ValidString(album.name)
+            playlist.author = m.ArtistNames(album.artists)
+            playlist.description = ValidString(album.release_date)
+            image = Spotify.PickImage(album.images)
+            if image <> ""
+                playlist.playlistThumbnail = image
+            end if
+            tracks = []
+            total = 0
+            if IsAssociativeArray(album.tracks)
+                total = ValidInt(album.tracks.total)
+                for each track in ValidArray(album.tracks.items)
+                    if IsAssociativeArray(track)
+                        ' album songs come without their album: give them its cover
+                        track.album = { images: album.images }
+                        tracks.Push(track)
+                    end if
+                end for
+            end if
+            page = m.ToVideos({ items: tracks, total: total }, 0, false)
+            page.more = false
+            page.pageSize = 50
+            return page
+        end function
+
+        private function ArtistNames(artists as dynamic) as string
+            names = []
+            for each artist in ValidArray(artists)
+                if IsAssociativeArray(artist) and IsString(artist.name)
+                    names.Push(artist.name)
+                end if
+            end for
+            return names.Join(", ")
         end function
 
         private function PlaylistItem(playlist as dynamic) as dynamic
