@@ -45,7 +45,10 @@ function ExecuteJob() as void
     end if
 
     ' a Spotify song: play the same song from YouTube
+    spotifyVideoId = ""
+    hints = invalid
     if Spotify.IsTrackVideoId(contentNode.videoId)
+        spotifyVideoId = contentNode.videoId
         hints = { title: contentNode.title, author: contentNode._author, lengthSeconds: contentNode.lengthSeconds }
         youTubeId = Spotify.ResolveVideoId(contentNode.videoId, hints, JobGetCancellation())
         if JobIsCancelled()
@@ -74,55 +77,70 @@ function ExecuteJob() as void
     contentNode.backend = backendId
 
     cancellation = JobGetCancellation()
-    if backend = "playlet"
+    ' a Spotify song whose YouTube match can't play (removed, blocked, sign-in only): its next-best match, twice
+    spotifyRetries = 0
+    while true
+        if backend = "playlet"
 
-        sessionData = GetSessionData(innertubeNode, cancellation)
-        if sessionData.cancel = true
-            JobCancel()
-            return
-        end if
-        if sessionData.error <> invalid
-            JobError(sessionData.error)
-            return
-        end if
-
-        accessToken = invalid
-        onBehalfOfUser = invalid
-        profileNode = invalid
-        profile = profilesService.currentProfile
-        if profile <> invalid and profile.type = "youtube"
-            auth = ProfileContentAuthTokenUtils.EnsureFreshAccessToken(profile)
-            if auth.state = ProfileContentAuthTokenUtils.AccessTokenState.NeedsReauth
-                JobError(Locale.Dialogs.ProfileNeedsReauthMessage)
+            sessionData = GetSessionData(innertubeNode, cancellation)
+            if sessionData.cancel = true
+                JobCancel()
                 return
             end if
-            if auth.state = ProfileContentAuthTokenUtils.AccessTokenState.Ok
-                accessToken = auth.token
-                onBehalfOfUser = auth.activeIdentifyToken
-                profileNode = profile
+            if sessionData.error <> invalid
+                JobError(sessionData.error)
+                return
             end if
-        end if
 
-        metadata = InnertubeService.GetVideoMetadata(contentNode.videoId, {
-            "cancellation": cancellation
-            "credentialTransferToken": loungeServiceNode.credentialTransferToken
-            "visitorData": sessionData.visitorData
-            "livingRoomPoTokenId": sessionData.livingRoomPoTokenId
-            "accessToken": accessToken
-            "onBehalfOfUser": onBehalfOfUser
-            "profileNode": profileNode
-            "profilesService": profilesService
-        })
-        if IsAssociativeArray(metadata)
-            contentNode.addFields({
-                potAttached: ValidBool(metadata.potAttached)
-                potSource: ValidString(metadata.potSource)
-                loggedIn: not StringUtils.IsNullOrEmpty(accessToken)
+            accessToken = invalid
+            onBehalfOfUser = invalid
+            profileNode = invalid
+            profile = profilesService.currentProfile
+            if profile <> invalid and profile.type = "youtube"
+                auth = ProfileContentAuthTokenUtils.EnsureFreshAccessToken(profile)
+                if auth.state = ProfileContentAuthTokenUtils.AccessTokenState.NeedsReauth
+                    JobError(Locale.Dialogs.ProfileNeedsReauthMessage)
+                    return
+                end if
+                if auth.state = ProfileContentAuthTokenUtils.AccessTokenState.Ok
+                    accessToken = auth.token
+                    onBehalfOfUser = auth.activeIdentifyToken
+                    profileNode = profile
+                end if
+            end if
+
+            metadata = InnertubeService.GetVideoMetadata(contentNode.videoId, {
+                "cancellation": cancellation
+                "credentialTransferToken": loungeServiceNode.credentialTransferToken
+                "visitorData": sessionData.visitorData
+                "livingRoomPoTokenId": sessionData.livingRoomPoTokenId
+                "accessToken": accessToken
+                "onBehalfOfUser": onBehalfOfUser
+                "profileNode": profileNode
+                "profilesService": profilesService
             })
+            if IsAssociativeArray(metadata)
+                contentNode.addFields({
+                    potAttached: ValidBool(metadata.potAttached)
+                    potSource: ValidString(metadata.potSource)
+                    loggedIn: not StringUtils.IsNullOrEmpty(accessToken)
+                })
+            end if
+        else
+            metadata = service.GetVideoMetadata(contentNode.videoId, { cancellation: m.top.cancellation })
         end if
-    else
-        metadata = service.GetVideoMetadata(contentNode.videoId, { cancellation: m.top.cancellation })
-    end if
+        if spotifyVideoId = "" or spotifyRetries >= 2 or JobIsCancelled() or not IsAssociativeArray(metadata) or metadata.error = invalid
+            exit while
+        end if
+        LogWarn("Spotify song's YouTube match can't play:", contentNode.videoId, metadata.error)
+        spotifyRetries += 1
+        Spotify.MarkBadMatch(spotifyVideoId, contentNode.videoId)
+        nextMatch = Spotify.ResolveVideoId(spotifyVideoId, hints, cancellation)
+        if nextMatch = "" or nextMatch = contentNode.videoId
+            exit while
+        end if
+        contentNode.videoId = nextMatch
+    end while
 
     if JobIsCancelled()
         JobCancel()

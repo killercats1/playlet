@@ -337,6 +337,13 @@ namespace Spotify
         if known.Len() = 11
             return known
         end if
+        ' matches that turned out not to play (MarkBadMatch)
+        bad = {}
+        for each badId in ValidString(ReadAsciiFile(BadFile(trackId))).Split(",")
+            if badId <> ""
+                bad[badId] = true
+            end if
+        end for
 
         info = StringUtils.ParseJsonSafe(ValidString(ReadAsciiFile(TrackFile(trackId))))
         if not IsAssociativeArray(info)
@@ -354,7 +361,7 @@ namespace Spotify
             return ""
         end if
 
-        match = FindOnYouTube(info, cancellation)
+        match = FindOnYouTube(info, cancellation, bad)
         if match <> ""
             WriteAsciiFile(MatchFile(trackId), match)
         end if
@@ -362,15 +369,38 @@ namespace Spotify
     end function
 
     ' YouTube Music's song search first (it tells the explicit version from the clean one), then YouTube's.
-    function FindOnYouTube(info as object, cancellation as dynamic) as string
-        match = FindOnYouTubeMusic(info, cancellation)
+    function FindOnYouTube(info as object, cancellation as dynamic, bad = {} as object) as string
+        match = FindOnYouTubeMusic(info, cancellation, bad)
         if match <> ""
             return match
         end if
-        return FindWithYouTubeSearch(info, cancellation)
+        match = FindWithYouTubeSearch(info, cancellation, bad)
+        if match <> ""
+            return match
+        end if
+        ' last try: the song's full name (features, versions) and every artist
+        fuller = {}
+        fuller.Append(info)
+        fuller.fullQuery = true
+        return FindWithYouTubeSearch(fuller, cancellation, bad)
     end function
 
-    function FindOnYouTubeMusic(info as object, cancellation as dynamic) as string
+    ' A match that didn't play: forgotten, and skipped by the next lookups of this song.
+    function MarkBadMatch(videoId as string, youTubeId as string) as void
+        if not IsTrackVideoId(videoId)
+            return
+        end if
+        trackId = videoId.Mid(Len(VIDEO_ID_PREFIX))
+        DeleteFile(MatchFile(trackId))
+        previous = ValidString(ReadAsciiFile(BadFile(trackId)))
+        WriteAsciiFile(BadFile(trackId), previous + youTubeId + ",")
+    end function
+
+    function BadFile(trackId as string) as string
+        return `cachefs:/spotify_bad_${trackId}.txt`
+    end function
+
+    function FindOnYouTubeMusic(info as object, cancellation as dynamic, bad as object) as string
         title = ValidString(info.title)
         artists = ValidArray(info.artists)
         artist = ""
@@ -388,7 +418,10 @@ namespace Spotify
         bestScore = -1000
         rank = 0
         for each song in result.songs
-            score = ScoreSong(song, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), explicit)
+            score = -1000
+            if not bad.DoesExist(song.videoId)
+                score = ScoreSong(song, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), explicit)
+            end if
             if score > bestScore
                 bestScore = score
                 best = song.videoId
@@ -454,7 +487,7 @@ namespace Spotify
         return penalty
     end function
 
-    function FindWithYouTubeSearch(info as object, cancellation as dynamic) as string
+    function FindWithYouTubeSearch(info as object, cancellation as dynamic, bad as object) as string
         title = ValidString(info.title)
         artists = ValidArray(info.artists)
         artist = ""
@@ -462,8 +495,12 @@ namespace Spotify
             artist = ValidString(artists[0])
         end if
         shortTitle = CleanTitle(title)
+        query = `${artist} ${shortTitle}`.Trim()
+        if info.fullQuery = true
+            query = `${artists.Join(" ")} ${title}`.Trim()
+        end if
 
-        result = InnertubeService.Search(`${artist} ${shortTitle}`.Trim(), { cancellation: cancellation, disableShorts: true })
+        result = InnertubeService.Search(query, { cancellation: cancellation, disableShorts: true })
         if not IsAssociativeArray(result) or not IsArray(result.feeds)
             return ""
         end if
@@ -473,7 +510,10 @@ namespace Spotify
         for each feed in result.feeds
             if IsAssociativeArray(feed) and IsArray(feed.items)
                 for each item in feed.items
-                    score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), not (IsBool(info.explicit) and info.explicit = false))
+                    score = -1000
+                    if IsAssociativeArray(item) and not bad.DoesExist(ValidString(item.videoId))
+                        score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), not (IsBool(info.explicit) and info.explicit = false))
+                    end if
                     if score > bestScore
                         bestScore = score
                         best = item.videoId
