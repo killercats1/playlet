@@ -369,6 +369,7 @@ namespace Locale
         DisconnectMessage = "Your Spotify rows go away from the Music tab. You can connect again any time."
         SignInAgain = "Sign in again"
         PlayingFromYouTube = "From your Spotify, playing from YouTube"
+        NotOnYouTube = "Not on YouTube, skipped"
     end enum
 
     @locale

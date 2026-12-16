@@ -522,7 +522,9 @@ namespace Spotify
                 end for
             end if
         end for
-        if bestScore < 0
+        ' only a video by the artist with the song's name (or length): a song that isn't on YouTube gets
+        ' nothing rather than something else
+        if bestScore < 14
             return ""
         end if
         return best

@@ -1,6 +1,6 @@
 {
     "name": "playlet-app",
-    "version": "3.18.27",
+    "version": "3.18.28",
     "description": "Unofficial YouTube client for Roku",
     "scripts": {
         "prebuild": "node ../tools/rm.js ../build/playlet-app",

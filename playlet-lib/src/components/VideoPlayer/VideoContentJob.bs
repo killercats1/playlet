@@ -141,6 +141,10 @@ function ExecuteJob() as void
         end if
         contentNode.videoId = nextMatch
     end while
+    if spotifyVideoId <> "" and IsAssociativeArray(metadata) and metadata.error <> invalid
+        ' the player skips to the next song on "Couldn't find..."
+        metadata.error = "Couldn't find a version of this song that plays on YouTube"
+    end if
 
     if JobIsCancelled()
         JobCancel()

@@ -1838,6 +1838,9 @@ function OnVideoContentJobDone(event as object) as void
 
     if not info.success
         m.playbackTelemetry.ReportContentJobFailure(info.error)
+        if SkipMissingSong(content, info.error)
+            return
+        end if
         decision = ErrorDialogController.DecideContentJobFailure(content, info.error)
         ShowErrorDialog(decision)
         Lounge.SendOnStateChange()
@@ -2168,6 +2171,30 @@ function GetPlayerErrorData(videoId as string, errorInfo as object) as object
         end for
     end if
     return { title: title, body: body }
+end function
+
+' A Spotify song that isn't on YouTube (or has no version that plays there): a notice, and on to the next
+' song instead of the error dialog.
+function SkipMissingSong(content as object, error as dynamic) as boolean
+    if not ValidString(error).StartsWith("Couldn't find")
+        return false
+    end if
+    notifications = m.top.notifications
+    if notifications <> invalid and content <> invalid
+        notification = notifications.findNode("MissingSongNotification")
+        if notification = invalid
+            notification = notifications.createChild("VideoQueueNotification")
+            notification.id = "MissingSongNotification"
+        end if
+        notification.content = content
+        notification.heading = Tr(Locale.Spotify.NotOnYouTube)
+        notification.hintVisible = false
+        notification.show = true
+    end if
+    if not VideoQueueUtils.PlayNext(m.videoQueue, m.invidious, m.preferences)
+        ClosePlayer()
+    end if
+    return true
 end function
 
 function ShowErrorDialog(decision as object) as void

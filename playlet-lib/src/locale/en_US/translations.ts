@@ -1792,5 +1792,9 @@
         <source>While a Spotify song plays, show its album art, title and artist instead of the YouTube video.</source>
         <translation>While a Spotify song plays, show its album art, title and artist instead of the YouTube video.</translation>
     </message>
+    <message>
+        <source>Not on YouTube, skipped</source>
+        <translation>Not on YouTube, skipped</translation>
+    </message>
 </context>
 </TS>
