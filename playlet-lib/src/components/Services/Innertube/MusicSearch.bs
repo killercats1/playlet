@@ -1,0 +1,118 @@
+import "pkg:/components/Services/Innertube/Constants.bs"
+import "pkg:/components/Services/Innertube/Context.bs"
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/ObjectUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' YouTube Music's song search (no sign-in), for matching Spotify songs: unlike the YouTube search, it marks the
+' explicit and clean versions of a song apart.
+namespace InnertubeMusic
+
+    ' "Songs" filter of the YouTube Music search
+    const SONGS_SEARCH_PARAMS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+
+    ' -> [{ videoId, title, subtitle, lengthSeconds, explicit }] or { error }
+    function SearchSongs(query as string, cancellation as dynamic) as object
+        deviceInfo = CreateObject("roDeviceInfo")
+        request = HttpClient.Post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false").JsonBody({
+            "context": {
+                "client": {
+                    "clientName": "WEB_REMIX"
+                    "clientVersion": INNERTUBE_WEB_REMIX_CLIENT_VERSION
+                    "hl": "en"
+                    "gl": Innertube.GetContentRegion(deviceInfo)
+                }
+            }
+            "query": query
+            "params": SONGS_SEARCH_PARAMS
+        })
+        request.Headers({
+            "Origin": "https://music.youtube.com"
+            "Referer": "https://music.youtube.com/"
+            "User-Agent": INNERTUBE_WEB_USER_AGENT
+            "X-Youtube-Client-Name": INNERTUBE_WEB_REMIX_CLIENT_NAME
+            "X-Youtube-Client-Version": INNERTUBE_WEB_REMIX_CLIENT_VERSION
+        })
+        request.Cancellation(cancellation)
+        response = request.Await()
+        if not response.IsSuccess()
+            return { error: response.ErrorMessage() }
+        end if
+        songs = []
+        CollectSongs(response.Json(), songs, 0)
+        return { songs: songs }
+    end function
+
+    ' every musicResponsiveListItemRenderer with a video, in page order
+    function CollectSongs(node as dynamic, songs as object, depth as integer) as void
+        if depth > 14 or songs.Count() >= 20
+            return
+        end if
+        if IsAssociativeArray(node)
+            renderer = node.musicResponsiveListItemRenderer
+            if IsAssociativeArray(renderer)
+                song = ParseSong(renderer)
+                if song <> invalid
+                    songs.Push(song)
+                end if
+                return
+            end if
+            for each key in node
+                CollectSongs(node[key], songs, depth + 1)
+            end for
+        else if IsArray(node)
+            for each child in node
+                CollectSongs(child, songs, depth + 1)
+            end for
+        end if
+    end function
+
+    function ParseSong(renderer as object) as dynamic
+        videoId = ObjectUtils.Dig(renderer, ["playlistItemData", "videoId"])
+        if not IsString(videoId)
+            videoId = ObjectUtils.Dig(renderer, ["overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "videoId"])
+        end if
+        if not IsString(videoId) or videoId.Len() <> 11
+            return invalid
+        end if
+        title = RunsText(ObjectUtils.Dig(renderer, ["flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"]))
+        subtitleRuns = ObjectUtils.Dig(renderer, ["flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"])
+        subtitle = RunsText(subtitleRuns)
+        lengthSeconds = 0
+        durationRegex = CreateObject("roRegex", "^(\d+):(\d\d)$", "")
+        if IsArray(subtitleRuns)
+            for each textRun in subtitleRuns
+                if IsAssociativeArray(textRun) and IsString(textRun.text)
+                    parts = durationRegex.Match(textRun.text.Trim())
+                    if parts.Count() = 3
+                        lengthSeconds = parts[1].ToInt() * 60 + parts[2].ToInt()
+                    end if
+                end if
+            end for
+        end if
+        explicit = false
+        badges = renderer.badges
+        if IsArray(badges)
+            for each badge in badges
+                if ValidString(ObjectUtils.Dig(badge, ["musicInlineBadgeRenderer", "icon", "iconType"])) = "MUSIC_EXPLICIT_BADGE"
+                    explicit = true
+                end if
+            end for
+        end if
+        return { videoId: videoId, title: title, subtitle: subtitle, lengthSeconds: lengthSeconds, explicit: explicit }
+    end function
+
+    function RunsText(runs as dynamic) as string
+        text = ""
+        if IsArray(runs)
+            for each textRun in runs
+                if IsAssociativeArray(textRun) and IsString(textRun.text)
+                    text += textRun.text
+                end if
+            end for
+        end if
+        return text
+    end function
+
+end namespace

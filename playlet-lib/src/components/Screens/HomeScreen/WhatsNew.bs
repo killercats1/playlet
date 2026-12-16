@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "Spotify songs now play with big album art, title and artist (Settings > Misc can turn it off), the next song is found ahead of time so it starts faster, and the * menu on a Spotify song has Start mix and Watch later."
+const WHATS_NEW = "Fixed: Spotify songs no longer play the clean version. Songs are now found with YouTube Music's song search, which knows explicit from clean, and the old picks were thrown away."

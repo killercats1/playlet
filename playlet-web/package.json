@@ -1,6 +1,6 @@
 {
   "name": "playlet-web",
-  "version": "3.18.25",
+  "version": "3.18.26",
   "type": "module",
   "scripts": {
     "dev": "vite",

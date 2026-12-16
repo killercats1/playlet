@@ -1,4 +1,5 @@
 import "pkg:/components/Services/Innertube/InnertubeService.bs"
+import "pkg:/components/Services/Innertube/MusicSearch.bs"
 import "pkg:/source/services/HttpClient.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
@@ -274,7 +275,7 @@ namespace Spotify
         if image <> ""
             video.videoThumbnails = [{ "quality": "medium", "url": image, "width": 300, "height": 300 }]
         end if
-        WriteAsciiFile(TrackFile(track.id), FormatJson({ title: video.title, artists: artists, lengthSeconds: lengthSeconds, image: largeImage }))
+        WriteAsciiFile(TrackFile(track.id), FormatJson({ title: video.title, artists: artists, lengthSeconds: lengthSeconds, image: largeImage, explicit: ValidBool(track.explicit) }))
         return video
     end function
 
@@ -322,7 +323,8 @@ namespace Spotify
     end function
 
     function MatchFile(trackId as string) as string
-        return `cachefs:/spotify_match_${trackId}.txt`
+        ' "2": matches from before explicit songs were told apart (often the clean version) aren't used
+        return `cachefs:/spotify_match2_${trackId}.txt`
     end function
 
     ' The YouTube video for a "sp_" id ("" when nothing fits); any other id comes back as it is.
@@ -359,7 +361,100 @@ namespace Spotify
         return match
     end function
 
+    ' YouTube Music's song search first (it tells the explicit version from the clean one), then YouTube's.
     function FindOnYouTube(info as object, cancellation as dynamic) as string
+        match = FindOnYouTubeMusic(info, cancellation)
+        if match <> ""
+            return match
+        end if
+        return FindWithYouTubeSearch(info, cancellation)
+    end function
+
+    function FindOnYouTubeMusic(info as object, cancellation as dynamic) as string
+        title = ValidString(info.title)
+        artists = ValidArray(info.artists)
+        artist = ""
+        if artists.Count() > 0
+            artist = ValidString(artists[0])
+        end if
+        shortTitle = CleanTitle(title)
+        ' unknown (songs listed before this was remembered): treated as explicit, the original version
+        explicit = not (IsBool(info.explicit) and info.explicit = false)
+        result = InnertubeMusic.SearchSongs(`${artist} ${shortTitle}`.Trim(), cancellation)
+        if not IsAssociativeArray(result) or not IsArray(result.songs)
+            return ""
+        end if
+        best = ""
+        bestScore = -1000
+        rank = 0
+        for each song in result.songs
+            score = ScoreSong(song, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), explicit)
+            if score > bestScore
+                bestScore = score
+                best = song.videoId
+            end if
+            rank += 1
+        end for
+        ' a song by the artist with the name (or the length) that fits
+        if bestScore < 14
+            return ""
+        end if
+        return best
+    end function
+
+    function ScoreSong(song as object, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer, explicit as boolean) as integer
+        score = 10 - rank
+        if score < 0
+            score = 0
+        end if
+        songTitle = LCase(ValidString(song.title))
+        subtitle = LCase(ValidString(song.subtitle))
+        if artist <> "" and subtitle.InStr(LCase(artist)) <> -1
+            score += 8
+        end if
+        if shortTitle <> "" and songTitle.InStr(LCase(shortTitle)) <> -1
+            score += 6
+        end if
+        if lengthSeconds > 0 and song.lengthSeconds > 0
+            difference = Abs(song.lengthSeconds - lengthSeconds)
+            if difference <= 3
+                score += 10
+            else if difference <= 10
+                score += 5
+            else if difference > 60
+                score -= 10
+            end if
+        end if
+        if explicit
+            if song.explicit = true
+                score += 12
+            else
+                score -= 8
+            end if
+        end if
+        score += VersionPenalty(songTitle, LCase(title), explicit)
+        return score
+    end function
+
+    ' live / cover / remix / clean... versions the Spotify song isn't
+    function VersionPenalty(videoTitle as string, lowerTitle as string, explicit as boolean) as integer
+        penalty = 0
+        for each word in ["live", "cover", "remix", "karaoke", "reaction", "instrumental", "slowed", "sped up", "8d", "nightcore"]
+            if videoTitle.InStr(word) <> -1 and lowerTitle.InStr(word) = -1
+                penalty -= 6
+            end if
+        end for
+        if explicit
+            for each word in ["clean", "radio edit", "censored", "edited"]
+                if videoTitle.InStr(word) <> -1 and lowerTitle.InStr(word) = -1
+                    penalty -= 12
+                end if
+            end for
+        end if
+        return penalty
+    end function
+
+    function FindWithYouTubeSearch(info as object, cancellation as dynamic) as string
         title = ValidString(info.title)
         artists = ValidArray(info.artists)
         artist = ""
@@ -378,7 +473,7 @@ namespace Spotify
         for each feed in result.feeds
             if IsAssociativeArray(feed) and IsArray(feed.items)
                 for each item in feed.items
-                    score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds))
+                    score = ScoreResult(item, rank, title, shortTitle, artist, ValidInt(info.lengthSeconds), not (IsBool(info.explicit) and info.explicit = false))
                     if score > bestScore
                         bestScore = score
                         best = item.videoId
@@ -394,7 +489,7 @@ namespace Spotify
     end function
 
     ' How well a search result fits the song: the artist's own "- Topic" upload of the same length wins.
-    function ScoreResult(item as dynamic, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer) as integer
+    function ScoreResult(item as dynamic, rank as integer, title as string, shortTitle as string, artist as string, lengthSeconds as integer, explicit = true as boolean) as integer
         if not IsAssociativeArray(item) or ValidString(item.type) <> "video" or not IsString(item.videoId) or item.videoId.Len() <> 11
             return -1000
         end if
@@ -431,12 +526,7 @@ namespace Spotify
                 score -= 10
             end if
         end if
-        lowerTitle = LCase(title)
-        for each word in ["live", "cover", "remix", "karaoke", "reaction", "instrumental", "slowed", "sped up", "8d", "nightcore"]
-            if videoTitle.InStr(word) <> -1 and lowerTitle.InStr(word) = -1
-                score -= 6
-            end if
-        end for
+        score += VersionPenalty(videoTitle, LCase(title), explicit)
         return score
     end function
 
