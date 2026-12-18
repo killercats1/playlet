@@ -1872,5 +1872,53 @@
         <source>Results for: %1</source>
         <translation>Results for: %1</translation>
     </message>
+    <message>
+        <source>Nothing after this video to shuffle</source>
+        <translation>Nothing after this video to shuffle</translation>
+    </message>
+    <message>
+        <source>Shuffled what plays next</source>
+        <translation>Shuffled what plays next</translation>
+    </message>
+    <message>
+        <source>Repeat: the whole queue</source>
+        <translation>Repeat: the whole queue</translation>
+    </message>
+    <message>
+        <source>Repeat: this video</source>
+        <translation>Repeat: this video</translation>
+    </message>
+    <message>
+        <source>Repeat: off</source>
+        <translation>Repeat: off</translation>
+    </message>
+    <message>
+        <source>Up next: %1</source>
+        <translation>Up next: %1</translation>
+    </message>
+    <message>
+        <source>Playlet Wrapped %1</source>
+        <translation>Playlet Wrapped %1</translation>
+    </message>
+    <message>
+        <source>Nothing yet. Watch or listen to something for at least 30 seconds and it shows up here.</source>
+        <translation>Nothing yet. Watch or listen to something for at least 30 seconds and it shows up here.</translation>
+    </message>
+    <message>
+        <source>You watched and listened for %1 over %2 plays.</source>
+        <translation>You watched and listened for %1 over %2 plays.</translation>
+    </message>
+    <message>
+        <source>%1 of that was Spotify songs.</source>
+        <translation>%1 of that was Spotify songs.</translation>
+    </message>
+    <message>
+        <source>Top songs and videos:</source>
+        <translation>Top songs and videos:</translation>
+    </message>
+    <message>
+        <source>Top artists and channels:</source>
+        <translation>Top artists and channels:</translation>
+    </message>
 </context>
 </TS>

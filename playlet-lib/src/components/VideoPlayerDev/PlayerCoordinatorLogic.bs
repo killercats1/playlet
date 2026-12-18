@@ -60,6 +60,8 @@ namespace PlayerCoordinatorLogic
         SaveToPlaylist = 10
         Quality = 11
         BestPart = 12
+        Shuffle = 13
+        Repeat = 14
     end enum
 
     ' The two focus targets above/at the trackbar: the bar itself (Left/Right scrub, the cursor grows) and the

@@ -517,6 +517,12 @@ namespace Locale
         QualityTitle = "Quality"
         QualityMessage = "Pick the video quality. It is also saved as your preferred quality."
         QualitySet = "Quality: %1"
+        NothingToShuffle = "Nothing after this video to shuffle"
+        Shuffled = "Shuffled what plays next"
+        RepeatAll = "Repeat: the whole queue"
+        RepeatOne = "Repeat: this video"
+        RepeatOff = "Repeat: off"
+        UpNextSong = "Up next: %1"
     end enum
 
     @locale
@@ -613,5 +619,15 @@ namespace Locale
     enum ChannelSearch
         Title = "Search %1"
         Results = "Results for: %1"
+    end enum
+
+    @locale
+    enum Wrapped
+        Title = "Playlet Wrapped %1"
+        Empty = "Nothing yet. Watch or listen to something for at least 30 seconds and it shows up here."
+        Totals = "You watched and listened for %1 over %2 plays."
+        SpotifyTime = "%1 of that was Spotify songs."
+        TopSongs = "Top songs and videos:"
+        TopArtists = "Top artists and channels:"
     end enum
 end namespace

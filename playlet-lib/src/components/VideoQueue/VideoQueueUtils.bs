@@ -111,6 +111,12 @@ namespace VideoQueueUtils
             return true
         end if
 
+        ' Repeat (whole queue): back to its first video
+        if videoQueue.repeatMode = 1 and videoQueue.content <> invalid and videoQueue.content.getChildCount() > 0
+            videoQueue.restartQueue = true
+            return true
+        end if
+
         if not force and preferences["playback.autoplay"] <> true
             return false
         end if

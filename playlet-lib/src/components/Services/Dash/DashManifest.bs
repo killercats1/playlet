@@ -60,16 +60,21 @@ class DashManifest
         audioGroups = groupings.audio
         videoGroups = m.FilterOversizedVideo(groupings.video)
 
+        ' "audio" (a Spotify song under its album art): no video at all, only the sound
+        audioOnly = qualityFilter["audio"] = true
         filteredVideoGroups = m.FilterVideoGroups(videoGroups, qualityFilter)
+        if audioOnly
+            filteredVideoGroups = []
+        end if
         ' The player skips video sets it can't play (webm container, undecodable codec).
         ' A filter that leaves only such sets - e.g. 2160p-only when the 4K streams are
         ' VP9/webm - would play audio with no video, so fall back to all streams.
-        if not m.HasPlayableVideoGroup(filteredVideoGroups) and videoGroups.Count() > 0
+        if not audioOnly and not m.HasPlayableVideoGroup(filteredVideoGroups) and videoGroups.Count() > 0
             LogWarnNoTelemetry("No playable video streams using quality filter:", qualityFilter, "Falling back to all video streams")
             filteredVideoGroups = videoGroups
         end if
 
-        if filteredVideoGroups.Count() = 0
+        if filteredVideoGroups.Count() = 0 and not audioOnly
             lastPlayerResponse = ValidString(ReadAsciiFile("cachefs:/last_player_response.json"))
             LogTelemetryEvent({
                 level: "error"

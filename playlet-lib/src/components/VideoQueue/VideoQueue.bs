@@ -239,6 +239,36 @@ function OnNext() as void
     m.top.play = true
 end function
 
+' Shuffle the videos after the playing one (the player's Shuffle button).
+function OnShuffleUpNext() as void
+    index = m.top.index
+    count = m.content.getChildCount()
+    upcomingCount = count - index - 1
+    if index < 0 or upcomingCount < 2
+        return
+    end if
+    upcoming = m.content.getChildren(upcomingCount, index + 1)
+    m.content.removeChildrenIndex(upcomingCount, index + 1)
+    for i = upcoming.Count() - 1 to 1 step -1
+        j = Rnd(i + 1) - 1
+        swap = upcoming[i]
+        upcoming[i] = upcoming[j]
+        upcoming[j] = swap
+    end for
+    m.content.appendChildren(upcoming)
+    OnIndexChange()
+end function
+
+' Repeat (whole queue): the end of the queue starts it again from the first video.
+function OnRestartQueue() as void
+    if m.content.getChildCount() = 0
+        return
+    end if
+    RemovePlayer()
+    m.top.index = 0
+    m.top.play = true
+end function
+
 function OnClosePlayer() as void
     if RemovePlayer()
         m.top.loungeService.outgoingMessages = [LoungeMessages.NowPlaying(invalid), LoungeMessages.OnStateChange(invalid)]

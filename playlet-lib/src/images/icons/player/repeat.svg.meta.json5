@@ -1,0 +1,11 @@
+{
+  outputs: [
+    {
+      outputFilePath: 'images/icons/player/repeat.png',
+      width: 63,
+      height: 63,
+      outputHash: '69aa590cbea0029a957941e4d7c5e11c',
+    },
+  ],
+  inputHash: 'a5dc22ec333f10314db94a5a278bda31',
+}

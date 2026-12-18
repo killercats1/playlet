@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "New: a Search button on channel pages; Spotify songs and albums at the top of Search (albums open as playlists); and DeArrow community titles and thumbnails (Settings, Misc, off until you turn it on)."
+const WHATS_NEW = "New: Shuffle and Repeat buttons in the player, Up next on the album art screen, Spotify songs load audio only (less data, quicker), and Playlet Wrapped (Settings, Misc) with your top songs, videos, artists and channels this year."

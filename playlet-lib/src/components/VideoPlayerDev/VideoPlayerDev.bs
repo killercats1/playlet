@@ -20,6 +20,7 @@ import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
+import "pkg:/source/utils/Wrapped.bs"
 
 ' Coordinator for the custom video player. extends Video, enableUI=false.
 '
@@ -668,6 +669,10 @@ function ActivateButton(index as integer) as void
         ShowQualityDialog()
     else if index = PlayerCoordinatorLogic.PlayerButton.BestPart
         JumpToBestPart()
+    else if index = PlayerCoordinatorLogic.PlayerButton.Shuffle
+        ShuffleUpNext()
+    else if index = PlayerCoordinatorLogic.PlayerButton.Repeat
+        CycleRepeat()
     end if
     SyncFocus()
 end function
@@ -1823,6 +1828,9 @@ function StartVideoContentJob(videoContentNode as object)
     m.top.content.ObserveField("secondaryTitle", FuncName(OnContentMetaChange))
     UpdateOverlayMeta()
     StartMusicMode(videoContentNode)
+    if m.videoQueue <> invalid
+        m.buttonRow.repeatMode = ValidInt(m.videoQueue.repeatMode)
+    end if
 
     input = {
         content: videoContentNode
@@ -1941,6 +1949,37 @@ function JumpToBestPart() as void
     end if
     m.buttonRow.statusText = Tr(Locale.Player.JumpedToBestPart)
     ApplySeek(m.bestPartMs)
+    ArmAutoHide()
+end function
+
+' Shuffle: what comes after this video plays in a random order.
+function ShuffleUpNext() as void
+    queue = m.videoQueue.content
+    index = m.videoQueue.index
+    if queue = invalid or queue.getChildCount() - index - 1 < 2
+        m.buttonRow.statusText = Tr(Locale.Player.NothingToShuffle)
+        m.buttonRow.nudge = true
+        ArmAutoHide()
+        return
+    end if
+    m.videoQueue.shuffleUpNext = true
+    m.buttonRow.statusText = Tr(Locale.Player.Shuffled)
+    UpdateMusicUpNext()
+    ArmAutoHide()
+end function
+
+' Repeat: off -> the whole queue -> this video -> off. Kept for the next videos (it lives on the queue).
+function CycleRepeat() as void
+    mode = (m.videoQueue.repeatMode + 1) mod 3
+    m.videoQueue.repeatMode = mode
+    m.buttonRow.repeatMode = mode
+    if mode = 1
+        m.buttonRow.statusText = Tr(Locale.Player.RepeatAll)
+    else if mode = 2
+        m.buttonRow.statusText = Tr(Locale.Player.RepeatOne)
+    else
+        m.buttonRow.statusText = Tr(Locale.Player.RepeatOff)
+    end if
     ArmAutoHide()
 end function
 
@@ -2174,9 +2213,34 @@ function StartMusicMode(content as object) as void
         m.musicMode.findNode("musicTitle").text = ValidString(content.title)
         m.musicMode.findNode("musicArtist").text = artist
         m.musicMode.findNode("musicHint").text = Tr(Locale.Spotify.PlayingFromYouTube)
+        UpdateMusicUpNext()
         m.musicMode.findNode("musicArt").uri = ValidString(content.thumbnail)
     end if
     UpdateMusicModeVisible()
+end function
+
+' "Up next: <title> - <artist>" on the album art screen, from the queue (empty at its end).
+function UpdateMusicUpNext() as void
+    if m.musicMode = invalid or not m.isMusicSong
+        return
+    end if
+    text = ""
+    queue = m.videoQueue.content
+    if queue <> invalid
+        nextNode = queue.getChild(m.videoQueue.index + 1)
+        if nextNode <> invalid
+            text = ValidString(nextNode.title)
+            artist = ""
+            if nextNode.hasField("_author")
+                artist = ValidString(nextNode._author)
+            end if
+            if artist <> ""
+                text += " - " + artist
+            end if
+            text = Tr(Locale.Player.UpNextSong).Replace("%1", text)
+        end if
+    end if
+    m.musicMode.findNode("musicUpNext").text = text
 end function
 
 ' the large album picture, once VideoContentJob found it (spotifyArt)
@@ -2215,10 +2279,11 @@ function OnLyricsJobDone(event as object) as void
     label = m.musicMode.findNode("lyricsLabel")
     label.text = text
     label.translation = [0, 0]
-    m.musicMode.findNode("musicInfo").translation = [610, 110]
+    m.musicMode.findNode("musicInfo").translation = [610, 90]
+    m.musicMode.findNode("musicTitle").maxLines = 2
     m.musicMode.findNode("musicHint").visible = false
     m.musicMode.findNode("lyricsBox").visible = true
-    m.lyricsScrollRange = label.boundingRect().height - 280
+    m.lyricsScrollRange = label.boundingRect().height - 250
     if m.lyricsScrollRange < 0
         m.lyricsScrollRange = 0
     end if
@@ -2237,6 +2302,7 @@ function HideLyrics() as void
     m.musicMode.findNode("lyricsBox").visible = false
     m.musicMode.findNode("lyricsLabel").text = ""
     m.musicMode.findNode("musicHint").visible = true
+    m.musicMode.findNode("musicTitle").maxLines = 3
     m.musicMode.findNode("musicInfo").translation = [610, 250]
 end function
 
@@ -2320,6 +2386,15 @@ function OnPlaybackFinished() as void
     ' Shorts: on to the next Short (waiting for more at the end, or looping), never a regular video
     if IsPlayingShort()
         FlipShort(true)
+        return
+    end if
+    ' Repeat: this video again, or the queue from its start
+    if m.videoQueue.repeatMode = 2
+        LogInfo("Repeat: playing the video again")
+        m.top.control = VideoControl.Replay
+        return
+    end if
+    if m.videoQueue.repeatMode = 1 and VideoQueueUtils.PlayNext(m.videoQueue, m.invidious, m.preferences)
         return
     end if
     ' autoplay of a related video: say what's next first, with a few seconds to cancel
@@ -2498,6 +2573,22 @@ function ClosePlayer() as void
     end if
 end function
 
+' Playlet Wrapped: this video's time watched, counted when the player closes (from 30 seconds).
+function RecordWrapped() as void
+    content = m.top.content
+    if content = invalid or not m.firstFrameSeen or content.Live = true
+        return
+    end if
+    author = ""
+    if content.hasField("_author")
+        author = ValidString(content._author)
+    end if
+    if author = ""
+        author = ValidString(content.secondaryTitle)
+    end if
+    Wrapped.Record(ValidString(content.title), author, Int(m.top.position), content.hasField("spotifyArt"))
+end function
+
 function OnClose() as void
     ' a second close=true must be a no-op, not a second teardown.
     if m.onCloseCalled = true
@@ -2506,6 +2597,7 @@ function OnClose() as void
     m.onCloseCalled = true
     m.top.previousPlayer = invalid
     m.playbackTelemetry.SendSummary()
+    RecordWrapped()
 
     ' A closed player must not react to anything anymore. The onCloseCalled guards already make the handlers
     ' no-ops; unobserving stops the traffic at the source — late device edges from the async stop, a stray

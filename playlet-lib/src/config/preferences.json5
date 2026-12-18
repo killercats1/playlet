@@ -366,6 +366,20 @@
         defaultValue: true,
       },
       {
+        displayText: "Audio only for Spotify songs",
+        key: "misc.spotify_audio_only",
+        description: "While the album art shows, load only the song's sound, not the video: less data, quicker start. If a song won't play that way, the full video plays.",
+        type: "boolean",
+        defaultValue: true,
+      },
+      {
+        displayText: "Playlet Wrapped",
+        key: "misc.wrapped",
+        description: "Your year in Playlet: top songs, videos, artists and channels, and how long you watched. Kept only on this TV.",
+        rokuComponent: "WrappedControl",
+        visibility: "tv",
+      },
+      {
         displayText: "Show dislike counts",
         key: "misc.return_dislike",
         description: "Show an estimated dislike count on the video details page, from the Return YouTube Dislike project (it is sent the video's ID).",

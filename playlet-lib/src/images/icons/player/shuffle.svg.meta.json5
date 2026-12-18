@@ -1,0 +1,11 @@
+{
+  outputs: [
+    {
+      outputFilePath: 'images/icons/player/shuffle.png',
+      width: 63,
+      height: 63,
+      outputHash: '1451eca547f1be05a6e8018da205559e',
+    },
+  ],
+  inputHash: '6fb57c8faf8b6f0e0b78b19561984111',
+}

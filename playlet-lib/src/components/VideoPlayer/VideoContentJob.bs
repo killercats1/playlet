@@ -178,7 +178,10 @@ function ExecuteJob() as void
     end if
 
     streamSource = SelectStreamSource(metadata)
-    streamUrls = CreateStreamUrls(streamSource, metadata, videoLoadId, service, preferencesNode, backend, playletServerPort)
+    ' a Spotify song under its album art: only its sound ("Audio only for Spotify songs"); the full stream
+    ' stays as the fallback if that doesn't play
+    audioOnly = spotifyVideoId <> "" and preferencesNode["misc.spotify_album_art"] <> false and preferencesNode["misc.spotify_audio_only"] <> false
+    streamUrls = CreateStreamUrls(streamSource, metadata, videoLoadId, service, preferencesNode, backend, playletServerPort, audioOnly)
     if streamUrls.Count() = 0
         contentNode.addFields({ metadata: metadata, videoLoadId: videoLoadId })
         error = "No playable streams found for this video."
@@ -329,10 +332,13 @@ function SelectStreamSource(metadata as object) as string
     return StreamSource.None
 end function
 
-function CreateStreamUrls(source as string, metadata as object, videoLoadId as string, service as Invidious.InvidiousService, preferences as object, backend as string, playletServerPort as integer) as object
+function CreateStreamUrls(source as string, metadata as object, videoLoadId as string, service as Invidious.InvidiousService, preferences as object, backend as string, playletServerPort as integer, audioOnly = false as boolean) as object
     instance = service.GetInstance()
     proxyVideos = preferences["invidious.proxy_videos"]
     preferredQuality = preferences["playback.preferred_quality"]
+    if audioOnly
+        preferredQuality = "audio"
+    end if
 
     streamUrls = []
 

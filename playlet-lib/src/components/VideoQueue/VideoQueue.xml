@@ -26,6 +26,12 @@
         <field id="sleepAfterVideo" type="boolean" value="false" />
         <!-- Playback speed picked with the player's Speed button, kept for the next videos (1 = normal). -->
         <field id="preferredPlaybackSpeed" type="float" value="1.0" />
+        <!-- the player's Repeat button: 0 off, 1 the whole queue again at its end, 2 the playing video again -->
+        <field id="repeatMode" type="integer" value="0" />
+        <!-- the player's Shuffle button: shuffles what comes after the playing video -->
+        <field id="shuffleUpNext" type="boolean" alwaysNotify="true" onChange="OnShuffleUpNext" />
+        <!-- Repeat (whole queue) at the end of the queue: back to its first video -->
+        <field id="restartQueue" type="boolean" alwaysNotify="true" onChange="OnRestartQueue" />
         <!-- the saved speed ("Remember playback speed") was read in this session -->
         <field id="playbackSpeedRestored" type="boolean" value="false" />
 
