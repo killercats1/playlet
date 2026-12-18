@@ -184,6 +184,9 @@ function GetContextMenuOptionsForItem(rowItem as object) as object
             if not StringUtils.IsNullOrEmpty(rowItem.removeFromHistoryToken)
                 options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.RemoveFromHistory), m.top, "RemoveFromList", [rowItem, "history"]))
             end if
+        else
+            ' no YouTube account: the Playlet playlists on this TV
+            options.push(ContextMenuUtils.CreateOption(Tr(Locale.SaveToPlaylist.Title), m.top, "SaveToPlaylist", [rowItem]))
         end if
 
         authorId = rowItem.authorId

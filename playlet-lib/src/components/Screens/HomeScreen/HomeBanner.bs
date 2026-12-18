@@ -1,0 +1,251 @@
+import "pkg:/components/JobSystem/Jobs.bs"
+import "pkg:/components/JobSystem/JobSystem.bs"
+import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' Home's big banner ("Big banner on Home", on by default): the focused tile large, with its title, channel and
+' views. Resting on a video: its frames cycle in the banner ("Thumbnail previews"), and with "Silent video
+' previews" (off by default) the video itself plays there, muted, for up to 30 seconds.
+
+const BANNER_HEIGHT = 300
+const BANNER_REST_SECONDS = 2.5
+const BANNER_VIDEO_SECONDS = 30
+
+function InitBanner() as void
+    m.banner = m.top.findNode("banner")
+    m.bannerOn = false
+    m.bannerItem = invalid
+    m.bannerFrame = 0
+    m.bannerVideoJob = invalid
+    m.bannerVideoPlaying = false
+    m.bannerTimer = m.top.findNode("bannerTimer")
+    m.bannerTimer.observeFieldScoped("fire", FuncName(OnBannerTimer))
+    ' made only when a video preview first starts
+    m.bannerVideo = invalid
+    m.bannerVideoTicks = 0
+end function
+
+' Called once the bound nodes are ready (preferences, the row list).
+function StartBanner(_unused as dynamic) as void
+    preferences = m.top.preferences
+    m.bannerOn = preferences = invalid or preferences["content_feed.home_banner"] <> false
+    m.banner.visible = m.bannerOn
+    if not m.bannerOn
+        return
+    end if
+    m.rowList.numRows = 1
+    PlaceRowListUnderBanner()
+    m.rowList.observeFieldScoped("rowItemFocused", FuncName(OnBannerItemFocused))
+    m.rowList.observeFieldScoped("rowItemSelected", FuncName(StopBannerPreview))
+end function
+
+' The banner sits where the rows started; the rows go under it.
+function PlaceRowListUnderBanner(_unused = invalid as dynamic) as void
+    if not m.bannerOn
+        return
+    end if
+    y = m.rowList.translation[1]
+    if m.bannerRowsBaseY = invalid or y < BANNER_HEIGHT
+        m.bannerRowsBaseY = y
+    end if
+    m.banner.translation = [0, m.bannerRowsBaseY]
+    m.rowList.translation = [0, m.bannerRowsBaseY + BANNER_HEIGHT]
+end function
+
+function OnBannerItemFocused(event as object) as void
+    StopBannerPreview()
+    index = event.getData()
+    content = m.rowList.content
+    if content = invalid or not IsArray(index) or index.Count() <> 2
+        return
+    end if
+    row = content.getChild(index[0])
+    if row = invalid
+        return
+    end if
+    item = row.getChild(index[1])
+    m.bannerItem = item
+    ShowBannerItem(item)
+    if item <> invalid and item.type = "video" and not StringUtils.IsNullOrEmpty(item.videoId)
+        m.bannerFrame = 0
+        m.bannerTimer.duration = BANNER_REST_SECONDS
+        m.bannerTimer.control = "start"
+    end if
+end function
+
+function ShowBannerItem(item as dynamic) as void
+    title = ""
+    author = ""
+    stats = ""
+    image = ""
+    if item <> invalid
+        title = ValidString(item.title)
+        if item.hasField("_author")
+            author = ValidString(item._author)
+        end if
+        if item.hasField("publishedText")
+            parts = []
+            for each text in [ValidString(item.viewCountText), ValidString(item.publishedText), ValidString(item.lengthText)]
+                if text <> ""
+                    parts.Push(text)
+                end if
+            end for
+            stats = parts.Join(" • ")
+        end if
+        image = ValidString(item.thumbnail)
+        videoId = ""
+        if item.hasField("videoId")
+            videoId = ValidString(item.videoId)
+        end if
+        if videoId <> "" and not videoId.StartsWith("sp_")
+            image = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+        end if
+    end if
+    m.banner.findNode("bannerTitle").text = title
+    m.banner.findNode("bannerAuthor").text = author
+    m.banner.findNode("bannerStats").text = stats
+    poster = m.banner.findNode("bannerImage")
+    if poster.uri <> image
+        poster.loadingBitmapUri = poster.uri
+        poster.uri = image
+    end if
+end function
+
+' Rested on a video: frames, then (with the setting) the muted video.
+function OnBannerTimer() as void
+    item = m.bannerItem
+    if item = invalid or not m.top.isInFocusChain() or PlayerIsOpen()
+        StopBannerPreview()
+        return
+    end if
+    if m.bannerVideoPlaying
+        ' checked every second: the preview stops when its time is up or the user went elsewhere
+        m.bannerVideoTicks += 1
+        if m.bannerVideoTicks >= BANNER_VIDEO_SECONDS
+            StopBannerPreview()
+        else
+            m.bannerTimer.control = "start"
+        end if
+        return
+    end if
+    if m.bannerFrame = 0 and VideoPreviewsEnabled() and m.bannerVideoJob = invalid and CanPreviewVideo(item)
+        StartBannerVideo(item)
+    end if
+    preferences = m.top.preferences
+    if preferences <> invalid and preferences["content_feed.thumbnail_previews"] = false
+        return
+    end if
+    videoId = ValidString(item.videoId)
+    if videoId = "" or videoId.StartsWith("sp_")
+        return
+    end if
+    m.bannerFrame = (m.bannerFrame mod 3) + 1
+    m.banner.findNode("bannerImage").uri = `https://i.ytimg.com/vi/${videoId}/hq${m.bannerFrame}.jpg`
+    m.bannerTimer.duration = 1.5
+    m.bannerTimer.control = "start"
+end function
+
+function PlayerIsOpen() as boolean
+    videoQueue = m.top.getScene().findNode("VideoQueue")
+    return videoQueue <> invalid and videoQueue.player <> invalid
+end function
+
+function VideoPreviewsEnabled() as boolean
+    preferences = m.top.preferences
+    return preferences <> invalid and preferences["content_feed.banner_video_previews"] = true
+end function
+
+function CanPreviewVideo(item as object) as boolean
+    videoId = ValidString(item.videoId)
+    return videoId <> "" and not videoId.StartsWith("sp_") and item.liveNow <> true and item.isUpcoming <> true
+end function
+
+function StartBannerVideo(item as object) as void
+    scene = m.top.getScene()
+    webServer = scene.findNode("WebServer")
+    node = CreateObject("roSGNode", "VideoContentNode")
+    node.videoId = item.videoId
+    node.title = item.title
+    if m.bannerVideo = invalid
+        m.bannerVideo = CreateObject("roSGNode", "Video")
+        m.bannerVideo.id = "bannerVideo"
+        m.bannerVideo.width = 490
+        m.bannerVideo.height = 276
+        m.bannerVideo.translation = [700, 8]
+        m.bannerVideo.visible = false
+        m.bannerVideo.enableUI = false
+        m.banner.appendChild(m.bannerVideo)
+        m.bannerVideo.observeFieldScoped("state", FuncName(OnBannerVideoState))
+    end if
+    m.bannerVideoJob = JobSystem.CreateCallback(OnBannerVideoJobDone)
+    m.bannerVideoJob.addFields({ previewNode: node, previewItem: item })
+    JobSystem.QueueJob(m.top.jobQueue, Jobs.VideoContentJob, {
+        content: node
+        invidious: m.top.invidious
+        innertube: scene.findNode("Innertube")
+        preferences: m.top.preferences
+        loungeService: scene.findNode("LoungeService")
+        playletServerPort: webServer.port
+        profilesService: scene.findNode("ProfilesService")
+    }, m.bannerVideoJob)
+end function
+
+function OnBannerVideoJobDone(event as object) as void
+    callback = event.getRoSGNode()
+    JobSystem.UnobserveCallback(callback)
+    if m.bannerVideoJob = invalid or not callback.isSameNode(m.bannerVideoJob)
+        return
+    end if
+    m.bannerVideoJob = invalid
+    info = event.getInfo()
+    item = callback.previewItem
+    if info.success <> true or m.bannerItem = invalid or not m.bannerItem.isSameNode(item) or not m.top.isInFocusChain() or PlayerIsOpen()
+        return
+    end if
+    m.bannerVideo.mute = true
+    m.bannerVideo.content = callback.previewNode
+    m.bannerVideo.control = "play"
+    m.bannerVideoPlaying = true
+    m.bannerVideoTicks = 0
+    m.bannerTimer.control = "stop"
+    m.bannerTimer.duration = 1
+    m.bannerTimer.control = "start"
+end function
+
+function OnBannerVideoState() as void
+    if m.bannerVideo = invalid
+        return
+    end if
+    state = m.bannerVideo.state
+    if state = "playing"
+        if not m.top.isInFocusChain() or PlayerIsOpen()
+            StopBannerPreview()
+            return
+        end if
+        m.bannerVideo.visible = true
+    else if state = "finished" or state = "error"
+        StopBannerPreview()
+    end if
+end function
+
+function StopBannerPreview() as void
+    if m.bannerTimer = invalid
+        return
+    end if
+    m.bannerTimer.control = "stop"
+    if m.bannerVideoJob <> invalid
+        m.bannerVideoJob.cancel = true
+        m.bannerVideoJob = invalid
+    end if
+    if m.bannerVideo <> invalid and (m.bannerVideoPlaying or m.bannerVideo.visible)
+        m.bannerVideoPlaying = false
+        m.bannerVideo.visible = false
+        m.bannerVideo.control = "stop"
+        m.bannerVideo.content = invalid
+    end if
+    if m.bannerFrame <> 0
+        m.bannerFrame = 0
+        ShowBannerItem(m.bannerItem)
+    end if
+end function

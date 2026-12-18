@@ -11,7 +11,7 @@ const TRACKBAR_RIGHT_X = 1212
 function Init()
     ' Focus order MUST match PlayerCoordinatorLogic.PlayerButton (playPause=0, next=1, minimize=2, captions=3,
     ' like=4, dislike=5, subscribe=6, sleepTimer=7, speed=8, watchLater=9, saveToPlaylist=10, quality=11, bestPart=12, shuffle=13,
-    ' repeat=14).
+    ' repeat=14, chat=15).
     m.buttons = [
         m.top.findNode("PlayPauseButton")
         m.top.findNode("NextButton")
@@ -28,13 +28,14 @@ function Init()
         m.top.findNode("BestPartButton")
         m.top.findNode("ShuffleButton")
         m.top.findNode("RepeatButton")
+        m.top.findNode("ChatButton")
     ]
     m.centerCluster = m.top.findNode("CenterCluster")
     m.rightCluster = m.top.findNode("RightCluster")
     LayoutClusters()
     m.top.buttonCount = m.buttons.Count() ' coordinator reads this to clamp focus
 
-    for each field in ["transportMode", "rowFocused", "focusedIndex", "playing", "captionsOn", "likeState", "subscribed", "sleepTimerOn", "watchLaterSaved", "bestPartAvailable", "repeatMode"]
+    for each field in ["transportMode", "rowFocused", "focusedIndex", "playing", "captionsOn", "likeState", "subscribed", "sleepTimerOn", "watchLaterSaved", "bestPartAvailable", "repeatMode", "chatAvailable", "chatOn"]
         m.top.ObserveField(field, FuncName(Repaint))
     end for
     m.top.ObserveField("nudge", FuncName(OnNudge))
@@ -88,6 +89,13 @@ function Repaint() as void
         m.buttons[12].opacity = 1.0
     else
         m.buttons[12].opacity = 0.4
+    end if
+    if m.top.chatAvailable and m.top.chatOn
+        m.buttons[15].opacity = 1.0
+    else if m.top.chatAvailable
+        m.buttons[15].opacity = 0.7
+    else
+        m.buttons[15].opacity = 0.4
     end if
     m.buttons[14].toggleState = m.top.repeatMode = 2 ' the "1" icon while repeating this video
     if m.top.repeatMode = 0

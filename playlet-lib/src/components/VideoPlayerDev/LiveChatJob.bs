@@ -1,0 +1,105 @@
+import "pkg:/components/Services/Innertube/Context.bs"
+import "pkg:/components/Services/Innertube/NodesParser.bs"
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/ObjectUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' One page of a live stream's chat. input: { continuation }.
+' success data: { messages: [{ a: author, t: text }], continuation, timeoutMs }
+@job("LiveChatJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    continuation = ValidString(input.continuation)
+    if continuation = ""
+        JobError("No chat")
+        return
+    end if
+    request = HttpClient.Post("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPrint=false&alt=json").JsonBody({
+        "context": Innertube.CreateContext(Innertube.ClientType.Web, CreateObject("roDeviceInfo"))
+        "continuation": continuation
+    })
+    request.Headers(Innertube.CreateHeaders(Innertube.ClientType.Web))
+    request.NoTelemetry()
+    request.Cancellation(JobGetCancellation())
+    response = request.Await()
+    if JobIsCancelled()
+        JobCancel()
+        return
+    end if
+    if not response.IsSuccess()
+        JobError("Chat request failed: " + response.ErrorMessage())
+        return
+    end if
+    chat = ObjectUtils.Dig(response.Json(), ["continuationContents", "liveChatContinuation"])
+    if not IsAssociativeArray(chat)
+        JobError("The chat ended")
+        return
+    end if
+
+    messages = []
+    for each action in ValidArray(chat["actions"])
+        item = ObjectUtils.Dig(action, ["addChatItemAction", "item"])
+        if IsAssociativeArray(item)
+            renderer = item["liveChatTextMessageRenderer"]
+            if not IsAssociativeArray(renderer)
+                renderer = item["liveChatPaidMessageRenderer"]
+            end if
+            if IsAssociativeArray(renderer)
+                text = ChatText(renderer["message"])
+                amount = Innertube.ParseText(renderer["purchaseAmountText"])
+                if amount <> ""
+                    text = "[" + amount + "] " + text
+                end if
+                if text <> ""
+                    messages.Push({ a: Innertube.ParseText(renderer["authorName"]), t: text })
+                end if
+            end if
+        end if
+    end for
+
+    nextContinuation = ""
+    timeoutMs = 5000
+    for each entry in ValidArray(chat["continuations"])
+        if IsAssociativeArray(entry)
+            for each key in ["invalidationContinuationData", "timedContinuationData", "reloadContinuationData"]
+                data = entry[key]
+                if IsAssociativeArray(data) and IsString(data["continuation"])
+                    nextContinuation = data["continuation"]
+                    if IsNumber(data["timeoutMs"])
+                        timeoutMs = Int(data["timeoutMs"])
+                    end if
+                    exit for
+                end if
+            end for
+        end if
+        if nextContinuation <> ""
+            exit for
+        end if
+    end for
+
+    JobSuccessData({ messages: messages, continuation: nextContinuation, timeoutMs: timeoutMs })
+end function
+
+' message runs: text, and emoji as their shortcut (":smile:") or the emoji itself
+function ChatText(message as dynamic) as string
+    if not IsAssociativeArray(message)
+        return ""
+    end if
+    text = ""
+    for each textRun in ValidArray(message["runs"])
+        if IsAssociativeArray(textRun)
+            if IsString(textRun["text"])
+                text += textRun["text"]
+            else if IsAssociativeArray(textRun["emoji"])
+                emoji = textRun["emoji"]
+                shortcuts = ValidArray(emoji["shortcuts"])
+                if emoji["isCustomEmoji"] <> true and IsString(emoji["emojiId"])
+                    text += emoji["emojiId"]
+                else if shortcuts.Count() > 0 and IsString(shortcuts[0])
+                    text += shortcuts[0]
+                end if
+            end if
+        end if
+    end for
+    return text
+end function

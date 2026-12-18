@@ -62,6 +62,7 @@ namespace PlayerCoordinatorLogic
         BestPart = 12
         Shuffle = 13
         Repeat = 14
+        Chat = 15
     end enum
 
     ' The two focus targets above/at the trackbar: the bar itself (Left/Right scrub, the cursor grows) and the

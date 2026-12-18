@@ -25,6 +25,9 @@ function OnNodeReady()
     SetNavigation(invalid, RemoteKeys.Left, m.navBar)
 
     m.rowList@.BindNode()
+    if m.top.hasField("hasBanner")
+        m.top.callFunc("StartBanner", invalid)
+    end if
 
     ' Only Home has the topic chips bar.
     m.chipBar = m.top.findNode("chipBar")
@@ -195,6 +198,9 @@ function OnHasChipsChange() as void
         m.rowList.translation = [0, ROWLIST_Y_WITH_CHIPS]
     else
         m.rowList.translation = [0, ROWLIST_Y]
+    end if
+    if m.top.hasField("hasBanner")
+        m.top.callFunc("PlaceRowListUnderBanner", invalid)
     end if
 end function
 

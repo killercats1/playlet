@@ -6,10 +6,32 @@
         <field id="feedFile" type="string" value="libpkg:/config/default_home_layout.yaml" />
         <!-- the "Edit home screen" preference only applies to Home, not the other row screens sharing this code -->
         <field id="useHomeLayout" type="boolean" value="true" />
+        <field id="jobQueue" type="node" bind="/JobQueue" />
+        <!-- RowsScreenLogic calls the banner functions only on screens that have one -->
+        <field id="hasBanner" type="boolean" value="true" />
+        <function name="StartBanner" />
+        <function name="PlaceRowListUnderBanner" />
     </interface>
     <children>
         <!-- topic chips (All, Music, Gaming, ...) for the Recommended row; hidden unless YouTube sends them. -->
         <ChipBar id="chipBar" translation="[90, 22]" />
+        <!-- the big banner: the focused tile large (HomeBanner.bs) -->
+        <Group id="banner" visible="false">
+            <LayoutGroup translation="[90, 30]" layoutDirection="vert" itemSpacings="[12]">
+                <Label id="bannerTitle" width="570" wrap="true" maxLines="3" color="0xF1F1F1FF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="34" />
+                </Label>
+                <Label id="bannerAuthor" width="570" color="0xC8C8C8FF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="24" />
+                </Label>
+                <Label id="bannerStats" width="570" wrap="true" maxLines="2" color="0x9A9A9AFF">
+                    <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" />
+                </Label>
+            </LayoutGroup>
+            <Poster id="bannerImage" translation="[700, 8]" width="490" height="276"
+                loadWidth="480" loadHeight="360" loadDisplayMode="scaleToZoom" />
+            <Timer id="bannerTimer" repeat="false" />
+        </Group>
         <VideoRowList
             itemComponentName="RowCell"
             id="rowList"

@@ -1,0 +1,11 @@
+{
+  outputs: [
+    {
+      outputFilePath: 'images/icons/player/chat.png',
+      width: 63,
+      height: 63,
+      outputHash: 'eb7e29f7dad45b2df3b0c62134125e17',
+    },
+  ],
+  inputHash: '862cde78cbd54d2d6299fd98c57cf8ce',
+}

@@ -107,6 +107,20 @@
         defaultValue: true,
       },
       {
+        displayText: "Big banner on Home",
+        key: "content_feed.home_banner",
+        description: "Home shows the selected video large at the top, with its title, channel and views. Takes effect after restarting Playlet.",
+        type: "boolean",
+        defaultValue: true,
+      },
+      {
+        displayText: "Silent video previews in the banner (experimental)",
+        key: "content_feed.banner_video_previews",
+        description: "Resting on a video in the Home banner plays it muted for up to 30 seconds. Uses more data, and may be slow on older TVs.",
+        type: "boolean",
+        defaultValue: false,
+      },
+      {
         displayText: "Hide members-only videos",
         key: "content_feed.hide_members_only",
         description: "Don't show videos only channel members can watch on Home and in topic feeds.",

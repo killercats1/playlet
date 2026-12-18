@@ -15,9 +15,13 @@ function SaveToPlaylistOpen(video as object, jobQueue as object, profile as dyna
     if video <> invalid
         videoId = ValidString(video.videoId)
     end if
-    if videoId = "" or profile = invalid or profile.type <> "youtube"
-        m.saveToPlaylistFlow = { video: video, busy: false }
-        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.NeedsAccount), videoQueue)
+    if videoId = ""
+        return
+    end if
+    ' without a YouTube account: the Playlet playlists on this TV
+    if profile = invalid or profile.type <> "youtube"
+        m.saveToPlaylistFlow = { video: video, videoId: videoId, videoQueue: videoQueue, playlists: [], busy: false }
+        SaveToPlaylistLocalChoose()
         return
     end if
     if m.saveToPlaylistFlow <> invalid and m.saveToPlaylistFlow.busy = true
@@ -61,6 +65,7 @@ function OnSaveToPlaylistListDone(event as object) as void
         buttons.Push(title)
     end for
     buttons.Push(Tr(Locale.SaveToPlaylist.NewPlaylist))
+    buttons.Push(Tr(Locale.SaveToPlaylist.LocalOption))
     buttons.Push(Tr(Locale.Buttons.Cancel))
 
     message = Tr(Locale.SaveToPlaylist.ChooseMessage)
@@ -92,7 +97,128 @@ function OnSaveToPlaylistChoice(event as object) as void
         SaveToPlaylistEdit(playlist, playlist.contains = true)
     else if index = flow.playlists.Count()
         SaveToPlaylistAskName()
+    else if index = flow.playlists.Count() + 1
+        SaveToPlaylistLocalChoose()
     end if
+end function
+
+'-------------------------------------------------------------------------------
+' Playlet playlists: lists of videos kept on this TV (bookmark groups, also on the Bookmarks screen), editable
+' on the phone at <TV address>/playlists.
+'-------------------------------------------------------------------------------
+function SaveToPlaylistBookmarks() as dynamic
+    return m.top.getScene().findNode("BookmarksService")
+end function
+
+' The bookmark groups holding videos, and the group the video is already in ("" if none).
+function SaveToPlaylistLocalGroups(videoId as string) as object
+    result = { names: [], current: "" }
+    bookmarks = SaveToPlaylistBookmarks()
+    if bookmarks = invalid
+        return result
+    end if
+    for each group in bookmarks.content.getChildren(-1, 0)
+        hasVideos = false
+        for each bookmark in group.getChildren(-1, 0)
+            feedSource = bookmark.feedSource
+            if IsAssociativeArray(feedSource) and feedSource.endpoint = "video_info"
+                hasVideos = true
+                if bookmark.id = videoId
+                    result.current = group.title
+                end if
+            end if
+        end for
+        if hasVideos
+            result.names.Push(group.title)
+        end if
+    end for
+    return result
+end function
+
+function SaveToPlaylistLocalChoose() as void
+    flow = m.saveToPlaylistFlow
+    groups = SaveToPlaylistLocalGroups(flow.videoId)
+    flow.localNames = groups.names
+    flow.localCurrent = groups.current
+    buttons = []
+    for each name in groups.names
+        if name = groups.current
+            buttons.Push("✓ " + name)
+        else
+            buttons.Push(name)
+        end if
+    end for
+    buttons.Push(Tr(Locale.SaveToPlaylist.NewLocalPlaylist))
+    buttons.Push(Tr(Locale.Buttons.Cancel))
+
+    message = Tr(Locale.SaveToPlaylist.LocalMessage)
+    webServer = m.top.getScene().findNode("WebServer")
+    if webServer <> invalid
+        address = webServer@.GetServerAddress()
+        if IsString(address)
+            message += `\n` + Tr(Locale.SaveToPlaylist.EditOnPhone).Replace("%1", address + "/playlists")
+        end if
+    end if
+    dialog = DialogUtils.ShowDialogEx({
+        title: Tr(Locale.SaveToPlaylist.LocalTitle)
+        message: message
+        buttons: buttons
+    })
+    if dialog <> invalid
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnSaveToPlaylistLocalChoice))
+    end if
+end function
+
+function OnSaveToPlaylistLocalChoice(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    index = event.getData()
+    dialog.close = true
+    flow = m.saveToPlaylistFlow
+    if flow = invalid
+        return
+    end if
+    names = ValidArray(flow.localNames)
+    if index >= 0 and index < names.Count()
+        name = names[index]
+        bookmarks = SaveToPlaylistBookmarks()
+        if bookmarks = invalid
+            return
+        end if
+        bookmarks@.RemoveBookmark(flow.videoId)
+        if name = flow.localCurrent
+            ' picking the list it's in takes it out
+            SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.RemovedFrom).Replace("%1", name), flow.videoQueue)
+            return
+        end if
+        bookmarks@.AddVideoBookmark(flow.videoId, name)
+        SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.SavedTo).Replace("%1", name), flow.videoQueue)
+    else if index = names.Count()
+        keyboardDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+        keyboardDialog.title = Tr(Locale.SaveToPlaylist.NewLocalPlaylist)
+        keyboardDialog.message = [Tr(Locale.SaveToPlaylist.LocalNameMessage)]
+        keyboardDialog.buttons = [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)]
+        keyboardDialog.observeFieldScoped("buttonSelected", FuncName(OnSaveToPlaylistLocalName))
+        m.top.getScene().dialog = keyboardDialog
+    end if
+end function
+
+function OnSaveToPlaylistLocalName(event as object) as void
+    keyboard = event.getRoSGNode()
+    keyboard.unobserveFieldScoped("buttonSelected")
+    name = ValidString(keyboard.text).Trim()
+    keyboard.close = true
+    flow = m.saveToPlaylistFlow
+    bookmarks = SaveToPlaylistBookmarks()
+    if flow = invalid or bookmarks = invalid or event.getData() <> 0 or name = ""
+        return
+    end if
+    if Len(name) > 60
+        name = Left(name, 60)
+    end if
+    bookmarks@.RemoveBookmark(flow.videoId)
+    bookmarks@.AddVideoBookmark(flow.videoId, name)
+    SaveToPlaylistCard(Tr(Locale.SaveToPlaylist.SavedTo).Replace("%1", name), flow.videoQueue)
 end function
 
 function SaveToPlaylistEdit(playlist as object, remove as boolean) as void

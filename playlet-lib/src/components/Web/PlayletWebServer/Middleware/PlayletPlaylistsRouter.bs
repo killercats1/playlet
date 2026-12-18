@@ -1,0 +1,141 @@
+import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/RegistryUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+namespace Http
+
+    ' Playlet playlists: named lists of videos kept on the TV (they are bookmark groups, so they also show on
+    ' the Bookmarks screen). /playlists is a page for the phone to see and edit them; the TV adds to them from
+    ' "Save to playlist".
+    class PlayletPlaylistsRouter extends HttpRouter
+
+        function new(server as object)
+            super()
+
+            m.bookmarksService = server.sceneNodes.bookmarksService
+        end function
+
+        @get("/playlists")
+        function GetPage(context as object) as boolean
+            html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playlet playlists</title><style>
+body{font-family:system-ui,sans-serif;background:#121212;color:#eee;margin:0 auto;max-width:640px;padding:16px;line-height:1.4}
+h1{font-size:24px}h2{font-size:19px;margin:24px 0 8px}
+input,select{width:100%;box-sizing:border-box;font-size:17px;padding:10px;margin:4px 0 10px;border-radius:8px;border:1px solid #555;background:#1e1e1e;color:#fff}
+button{font-size:16px;padding:10px 18px;border:0;border-radius:20px;background:#e53935;color:#fff;font-weight:600}
+.video{display:flex;align-items:center;gap:10px;margin:6px 0;background:#1c1c1c;border-radius:8px;padding:6px}
+.video img{width:96px;height:54px;object-fit:cover;border-radius:4px}.video a{flex:1;color:#ddd;word-break:break-all}
+.video button{background:#333;padding:8px 12px}.muted{color:#999}#status{min-height:1.4em;color:#9ccc65}
+</style></head><body>
+<h1>Playlet playlists</h1>
+<p class="muted">Lists of videos kept on your TV. They show on the TV's Bookmarks screen. On the TV, add to them from a video's menu: Save to playlist, then Playlet playlist.</p>
+<h2>Add a video</h2>
+<label>YouTube link or video ID<input id="video" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>Playlist<select id="pick"></select></label>
+<label id="newLabel">New playlist name<input id="newName" placeholder="My playlist"></label>
+<button id="add">Add</button>
+<p id="status"></p>
+<div id="lists"></div>
+<script>
+const NEW='__new__';
+const $=id=>document.getElementById(id);
+function status(t){$('status').textContent=t}
+async function call(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Playlet':'1'},body:JSON.stringify(body)});if(!r.ok)throw new Error(await r.text());}
+function videoId(text){text=text.trim();const m=text.match(/(?:v=|youtu\\.be\\/|shorts\\/|live\\/|embed\\/)([A-Za-z0-9_-]{11})/);if(m)return m[1];return /^[A-Za-z0-9_-]{11}$/.test(text)?text:''}
+async function load(){
+ const r=await fetch('/api/playlet-playlists');const data=await r.json();
+ const pick=$('pick');const keep=pick.value;pick.innerHTML='';
+ for(const p of data.playlists){const o=document.createElement('option');o.value=p.title;o.textContent=p.title+' ('+p.videos.length+')';pick.appendChild(o)}
+ const o=document.createElement('option');o.value=NEW;o.textContent='New playlist...';pick.appendChild(o);
+ if([...pick.options].some(x=>x.value===keep))pick.value=keep;
+ $('newLabel').style.display=pick.value===NEW?'block':'none';
+ const lists=$('lists');lists.innerHTML='';
+ if(data.playlists.length===0){lists.innerHTML='<p class="muted">No Playlet playlists yet.</p>'}
+ for(const p of data.playlists){
+  const h=document.createElement('h2');h.textContent=p.title;lists.appendChild(h);
+  for(const id of p.videos){
+   const d=document.createElement('div');d.className='video';
+   const img=document.createElement('img');img.src='https://i.ytimg.com/vi/'+id+'/mqdefault.jpg';img.alt='';
+   const a=document.createElement('a');a.href='https://www.youtube.com/watch?v='+id;a.target='_blank';a.textContent=id;
+   const b=document.createElement('button');b.textContent='Remove';
+   b.onclick=async()=>{try{await call('/api/playlet-playlists/remove',{video:id});status('Removed.');load()}catch(e){status('Could not remove: '+e.message)}};
+   d.append(img,a,b);lists.appendChild(d);
+  }
+ }
+}
+$('pick').onchange=()=>{$('newLabel').style.display=$('pick').value===NEW?'block':'none'};
+$('add').onclick=async()=>{
+ const id=videoId($('video').value);if(!id){status('That is not a YouTube link or video ID.');return}
+ let name=$('pick').value;if(name===NEW||!name)name=$('newName').value.trim();
+ if(!name){status('Name the new playlist first.');return}
+ try{await call('/api/playlet-playlists/add',{playlist:name,video:id});$('video').value='';status('Added to '+name+'.');$('pick').value=name;load()}catch(e){status('Could not add: '+e.message)}
+};
+load();
+</script></body></html>`
+            response = context.response
+            response.http_code = 200
+            response.SetBodyDataString(html)
+            response.ContentType("text/html; charset=utf-8")
+            response.headers["Cache-Control"] = "no-store"
+            return true
+        end function
+
+        ' { playlists: [{ title, videos: [videoId] }] }: the bookmark groups that hold videos
+        @get("/api/playlet-playlists")
+        function GetPlaylists(context as object) as boolean
+            playlists = []
+            bookmarks = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(RegistryUtils.BOOKMARKS)))
+            if IsAssociativeArray(bookmarks)
+                for each group in ValidArray(bookmarks.groups)
+                    videos = []
+                    if IsAssociativeArray(group)
+                        for each bookmark in ValidArray(group.bookmarks)
+                            if IsAssociativeArray(bookmark) and IsAssociativeArray(bookmark.feedSource) and bookmark.feedSource.endpoint = "video_info" and IsString(bookmark.id)
+                                videos.Push(bookmark.id)
+                            end if
+                        end for
+                    end if
+                    if videos.Count() > 0
+                        playlists.Push({ title: ValidString(group.title), videos: videos })
+                    end if
+                end for
+            end if
+            context.response.Json({ playlists: playlists })
+            return true
+        end function
+
+        @post("/api/playlet-playlists/add")
+        function AddVideo(context as object) as boolean
+            body = context.request.BodyJson()
+            if not IsAssociativeArray(body)
+                context.response.Default(400, "Invalid body")
+                return true
+            end if
+            videoId = ValidString(body.video)
+            playlist = ValidString(body.playlist).Trim()
+            if not CreateObject("roRegex", "^[A-Za-z0-9_-]{11}$", "").IsMatch(videoId) or playlist = "" or Len(playlist) > 60
+                context.response.Default(400, "Invalid video or playlist name")
+                return true
+            end if
+            ' a video is in one list at a time: it moves
+            m.bookmarksService@.RemoveBookmark(videoId)
+            m.bookmarksService@.AddVideoBookmark(videoId, playlist)
+            context.response.Json({ ok: true })
+            return true
+        end function
+
+        @post("/api/playlet-playlists/remove")
+        function RemoveVideo(context as object) as boolean
+            body = context.request.BodyJson()
+            if not IsAssociativeArray(body) or not IsString(body.video)
+                context.response.Default(400, "Invalid body")
+                return true
+            end if
+            m.bookmarksService@.RemoveBookmark(body.video)
+            context.response.Json({ ok: true })
+            return true
+        end function
+
+    end class
+
+end namespace

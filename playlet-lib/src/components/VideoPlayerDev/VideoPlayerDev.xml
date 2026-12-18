@@ -108,6 +108,15 @@
             </Group>
         </Group>
 
+        <!-- ===================== Live chat (the Chat button; stays while the HUD hides) ===================== -->
+        <Group id="chatPanel" translation="[880, 70]" visible="false">
+            <Rectangle width="370" height="440" color="0x000000FF" opacity="0.65" />
+            <Label id="chatLabel" translation="[12, 10]" width="346" height="420"
+                wrap="true" vertAlign="bottom" lineSpacing="2" color="0xF1F1F1FF">
+                <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="18" />
+            </Label>
+        </Group>
+
         <!-- ===================== Chrome group (the HUD, faded as one opacity unit) ===================== -->
         <Group id="Chrome" opacity="0" visible="false">
             <!-- Full-screen darkening scrim, chrome-gated (rides the fade), not pause-gated. -->

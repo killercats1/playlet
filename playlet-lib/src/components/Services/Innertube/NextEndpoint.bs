@@ -62,6 +62,12 @@ namespace Innertube
             parsedResponse["chapters"] = videoChapters
         end if
 
+        ' a live stream's chat (the player's Chat button)
+        chatContinuation = ObjectUtils.Dig(payload, ["contents", "twoColumnWatchNextResults", "conversationBar", "liveChatRenderer", "continuations", 0, "reloadContinuationData", "continuation"])
+        if IsString(chatContinuation) and chatContinuation <> ""
+            parsedResponse["liveChatContinuation"] = chatContinuation
+        end if
+
         ' "most replayed" graph for the progress bar
         heatmap = Innertube.ParseNextHeatmap(payload)
         if heatmap <> invalid

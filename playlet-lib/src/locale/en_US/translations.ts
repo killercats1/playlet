@@ -1920,5 +1920,45 @@
         <source>Top artists and channels:</source>
         <translation>Top artists and channels:</translation>
     </message>
+    <message>
+        <source>NEW</source>
+        <translation>NEW</translation>
+    </message>
+    <message>
+        <source>This video has no live chat</source>
+        <translation>This video has no live chat</translation>
+    </message>
+    <message>
+        <source>Loading the chat...</source>
+        <translation>Loading the chat...</translation>
+    </message>
+    <message>
+        <source>The chat stopped. Press Chat again to retry.</source>
+        <translation>The chat stopped. Press Chat again to retry.</translation>
+    </message>
+    <message>
+        <source>Playlet playlist (on this TV)</source>
+        <translation>Playlet playlist (on this TV)</translation>
+    </message>
+    <message>
+        <source>Playlet playlists</source>
+        <translation>Playlet playlists</translation>
+    </message>
+    <message>
+        <source>Lists of videos kept on this TV. They also show on the Bookmarks screen. A check mark means the video is in it (picking it takes the video out).</source>
+        <translation>Lists of videos kept on this TV. They also show on the Bookmarks screen. A check mark means the video is in it (picking it takes the video out).</translation>
+    </message>
+    <message>
+        <source>Edit them on your phone: %1</source>
+        <translation>Edit them on your phone: %1</translation>
+    </message>
+    <message>
+        <source>New Playlet playlist</source>
+        <translation>New Playlet playlist</translation>
+    </message>
+    <message>
+        <source>Name of the new Playlet playlist</source>
+        <translation>Name of the new Playlet playlist</translation>
+    </message>
 </context>
 </TS>

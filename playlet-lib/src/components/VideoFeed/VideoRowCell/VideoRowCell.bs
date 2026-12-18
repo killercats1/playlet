@@ -3,6 +3,7 @@ import "pkg:/source/utils/MathUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/TimeUtils.bs"
 import "pkg:/source/utils/Types.bs"
+import "pkg:/source/utils/Wrapped.bs"
 
 function Init()
     m.durationRect = m.top.FindNode("durationRect")
@@ -13,6 +14,25 @@ function Init()
     m.previewTimer = m.top.FindNode("previewTimer")
     m.previewTimer.ObserveField("fire", FuncName(OnPreviewTick))
     m.previewFrame = 0
+    m.newBadge = m.top.FindNode("newBadge")
+    m.top.FindNode("newBadgeLabel").text = Tr(Locale.RowCell.New)
+    ' read once per tile; the favorites change slowly
+    m.favorites = Wrapped.LoadFavorites()
+end function
+
+' A video less than about two days old, not started yet, from one of the favorite channels.
+function IsNewFromFavorite(content as object, author as string) as boolean
+    if m.favorites.Count() = 0 or author = "" or content.percentDurationWatched > 0
+        return false
+    end if
+    if not m.favorites.DoesExist(LCase(author))
+        return false
+    end if
+    publishedText = LCase(ValidString(content.publishedText))
+    if m.recentRegex = invalid
+        m.recentRegex = CreateObject("roRegex", "(\b(second|minute|hour)s?\b|\b[12] days?\b|just now)", "")
+    end if
+    return m.recentRegex.IsMatch(publishedText)
 end function
 
 ' Thumbnail preview: while the tile holds focus, cycle through the three frames YouTube auto-generates from
@@ -72,6 +92,7 @@ function OnContentSet() as void
         end if
     end if
     m.top.author = author
+    m.newBadge.visible = IsNewFromFavorite(content, ValidString(author))
 
     viewCountDate = ""
     if content.isUpcoming = true

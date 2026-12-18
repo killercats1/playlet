@@ -32,6 +32,36 @@ namespace Wrapped
         ' only this year is kept
         RegistryUtils.Delete("y" + (year - 1).ToStr(), Wrapped.SECTION)
         RegistryUtils.Write("y" + year.ToStr(), FormatJson(data), Wrapped.SECTION)
+        Wrapped.SaveFavorites(data.who)
+    end function
+
+    ' The channels/artists watched the most (at least 2 plays, top 10), for the "New" badges on video tiles.
+    function SaveFavorites(who as object) as void
+        sorted = []
+        sorted.Append(who)
+        sorted.SortBy("s", "r")
+        names = []
+        for each entry in sorted
+            if names.Count() >= 10
+                exit for
+            end if
+            if ValidInt(entry.n) >= 2 and ValidString(entry.a) <> ""
+                names.Push(LCase(entry.a))
+            end if
+        end for
+        RegistryUtils.Write("fav", FormatJson(names), Wrapped.SECTION)
+    end function
+
+    ' { lowercased name: true } of the favorite channels/artists
+    function LoadFavorites() as object
+        favorites = {}
+        names = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read("fav", Wrapped.SECTION)))
+        for each name in ValidArray(names)
+            if IsString(name)
+                favorites[name] = true
+            end if
+        end for
+        return favorites
     end function
 
     ' { p: plays, s: seconds, m: Spotify song seconds, songs: [{ t, a, n, s }], who: [{ a, n, s }] }

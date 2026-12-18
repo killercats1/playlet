@@ -120,6 +120,13 @@ function Initialize()
     ' the album art screen's lyrics: the job, and how far the text can scroll (px, 0 = no lyrics)
     m.lyricsJob = invalid
     m.lyricsScrollRange = 0
+    ' live chat: the panel, its polling timer and job, where it continues, and the last lines shown
+    m.chatPanel = m.top.findNode("chatPanel")
+    m.chatTimer = invalid
+    m.chatJob = invalid
+    m.chatContinuation = ""
+    m.chatOn = false
+    m.chatLines = []
     ' whether Playlet changed the device's playback speed (at normal speed it's left alone otherwise)
     m.speedTouched = false
     ' the autoplay countdown dialog while it shows
@@ -673,6 +680,8 @@ function ActivateButton(index as integer) as void
         ShuffleUpNext()
     else if index = PlayerCoordinatorLogic.PlayerButton.Repeat
         CycleRepeat()
+    else if index = PlayerCoordinatorLogic.PlayerButton.Chat
+        ToggleChat()
     end if
     SyncFocus()
 end function
@@ -1934,6 +1943,108 @@ function OnVideoContentJobDone(event as object) as void
         m.bestPartMs = -1
     end if
     m.buttonRow.bestPartAvailable = m.bestPartMs > 0
+    StopChat()
+    m.chatContinuation = ""
+    if isLive and IsString(metadata.liveChatContinuation)
+        m.chatContinuation = metadata.liveChatContinuation
+    end if
+    m.buttonRow.chatAvailable = m.chatContinuation <> ""
+end function
+
+''-------------------------------------------------------------------------------
+' Live chat (the Chat button, live streams only): the newest messages in a panel on the right, asked for again
+' as often as YouTube says (at least every 2 seconds, at most every 10).
+'-------------------------------------------------------------------------------
+function ToggleChat() as void
+    if m.chatOn
+        StopChat()
+        ArmAutoHide()
+        return
+    end if
+    if m.chatContinuation = ""
+        m.buttonRow.statusText = Tr(Locale.Player.NoChat)
+        m.buttonRow.nudge = true
+        ArmAutoHide()
+        return
+    end if
+    m.chatOn = true
+    m.buttonRow.chatOn = true
+    m.chatLines = []
+    m.chatPanel.findNode("chatLabel").text = Tr(Locale.Player.ChatLoading)
+    m.chatPanel.visible = true
+    FetchChat()
+    ArmAutoHide()
+end function
+
+function StopChat() as void
+    m.chatOn = false
+    m.buttonRow.chatOn = false
+    if m.chatPanel <> invalid
+        m.chatPanel.visible = false
+    end if
+    if m.chatTimer <> invalid
+        m.chatTimer.control = "stop"
+    end if
+    if m.chatJob <> invalid
+        m.chatJob.cancel = true
+        m.chatJob = invalid
+    end if
+end function
+
+function FetchChat() as void
+    if not m.chatOn or m.chatContinuation = "" or m.chatJob <> invalid or m.onCloseCalled = true
+        return
+    end if
+    m.chatJob = JobSystem.CreateCallback(OnChatJobDone)
+    JobSystem.QueueJob(m.jobQueue, Jobs.LiveChatJob, { continuation: m.chatContinuation }, m.chatJob)
+end function
+
+function OnChatJobDone(event as object) as void
+    JobSystem.UnobserveCallback(event.getRoSGNode())
+    m.chatJob = invalid
+    if not m.chatOn or m.onCloseCalled = true
+        return
+    end if
+    info = event.getInfo()
+    if info.success <> true
+        m.chatPanel.findNode("chatLabel").text = Tr(Locale.Player.ChatEnded)
+        return
+    end if
+    data = info.data
+    for each message in ValidArray(data.messages)
+        line = ValidString(message.t)
+        if Len(line) > 90
+            line = Left(line, 89) + "…"
+        end if
+        author = ValidString(message.a)
+        if author <> ""
+            line = author + ": " + line
+        end if
+        m.chatLines.Push(line)
+    end for
+    while m.chatLines.Count() > 8
+        m.chatLines.Shift()
+    end while
+    if m.chatLines.Count() > 0
+        m.chatPanel.findNode("chatLabel").text = m.chatLines.Join(`\n`)
+    end if
+    if ValidString(data.continuation) = ""
+        return
+    end if
+    m.chatContinuation = data.continuation
+    delayMs = ValidInt(data.timeoutMs)
+    if delayMs < 2000
+        delayMs = 2000
+    else if delayMs > 10000
+        delayMs = 10000
+    end if
+    if m.chatTimer = invalid
+        m.chatTimer = m.top.createChild("Timer")
+        m.chatTimer.repeat = false
+        m.chatTimer.observeFieldScoped("fire", FuncName(FetchChat))
+    end if
+    m.chatTimer.duration = delayMs / 1000.0
+    m.chatTimer.control = "start"
 end function
 
 ''-------------------------------------------------------------------------------
@@ -2325,6 +2436,10 @@ function ScrollLyrics() as void
 end function
 
 function UpdateMusicModeVisible() as void
+    ' the chat panel only shows full screen too
+    if m.chatPanel <> invalid
+        m.chatPanel.visible = m.chatOn and m.container <> invalid and m.container.fullscreen = true
+    end if
     if m.musicMode = invalid
         return
     end if
@@ -2598,6 +2713,7 @@ function OnClose() as void
     m.top.previousPlayer = invalid
     m.playbackTelemetry.SendSummary()
     RecordWrapped()
+    StopChat()
 
     ' A closed player must not react to anything anymore. The onCloseCalled guards already make the handlers
     ' no-ops; unobserving stops the traffic at the source — late device edges from the async stop, a stray

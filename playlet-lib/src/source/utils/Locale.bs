@@ -223,6 +223,7 @@ namespace Locale
 
         Live = "LIVE"
         Upcoming = "UPCOMING"
+        New = "NEW"
     end enum
 
     @locale
@@ -523,6 +524,9 @@ namespace Locale
         RepeatOne = "Repeat: this video"
         RepeatOff = "Repeat: off"
         UpNextSong = "Up next: %1"
+        NoChat = "This video has no live chat"
+        ChatLoading = "Loading the chat..."
+        ChatEnded = "The chat stopped. Press Chat again to retry."
     end enum
 
     @locale
@@ -613,6 +617,12 @@ namespace Locale
         CouldNotSave = "Couldn't save to the playlist"
         SavedTo = "Saved to %1"
         RemovedFrom = "Removed from %1"
+        LocalOption = "Playlet playlist (on this TV)"
+        LocalTitle = "Playlet playlists"
+        LocalMessage = "Lists of videos kept on this TV. They also show on the Bookmarks screen. A check mark means the video is in it (picking it takes the video out)."
+        EditOnPhone = "Edit them on your phone: %1"
+        NewLocalPlaylist = "New Playlet playlist"
+        LocalNameMessage = "Name of the new Playlet playlist"
     end enum
 
     @locale

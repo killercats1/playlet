@@ -28,6 +28,9 @@
         <field id="bestPartAvailable" type="boolean" value="false" />
         <!-- 0 off (dimmed), 1 repeat the queue, 2 repeat this video -->
         <field id="repeatMode" type="integer" value="0" />
+        <!-- the video is live with a chat: the chat button is dimmed without one; chatOn while it shows -->
+        <field id="chatAvailable" type="boolean" value="false" />
+        <field id="chatOn" type="boolean" value="false" />
         <!-- one line above the sleep timer text: playback speed, or the result of Save to Watch later -->
         <field id="statusText" type="string" alias="statusLabel.text" />
         <field id="buttonCount" type="integer" value="0" /> <!-- read-only: set in Init from m.buttons -->
@@ -51,7 +54,7 @@
             <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="18" />
         </Label>
         <!-- minimize, captions, like, dislike, subscribe, sleep timer, speed, watch later, save to playlist,
-             quality, jump to the best part, shuffle, repeat, right-aligned to the trackbar's right edge (x=1212). -->
+             quality, jump to the best part, shuffle, repeat, live chat, right-aligned to the trackbar's right edge (x=1212). -->
         <Group id="RightCluster">
             <VideoPlayerButton id="MinimizeButton"
                 iconUri="pkg:/images/icons/player/minimize.png" />
@@ -93,6 +96,8 @@
                 iconUri="pkg:/images/icons/player/repeat-one.png"
                 iconUri2="pkg:/images/icons/player/repeat.png"
                 toggleState="false" />
+            <VideoPlayerButton id="ChatButton"
+                iconUri="pkg:/images/icons/player/chat.png" />
         </Group>
     </children>
 </component>
