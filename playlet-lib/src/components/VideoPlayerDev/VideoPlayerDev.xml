@@ -105,6 +105,18 @@
                 <Label id="lyricsLabel" width="590" wrap="true" lineSpacing="4" color="0xB3B3B3FF">
                     <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="24" />
                 </Label>
+                <!-- timed lyrics: the line being sung, large, between the lines before and after it -->
+                <Group id="syncedLyrics" visible="false">
+                    <Label id="lyricsBefore" width="590" height="72" wrap="true" maxLines="2" vertAlign="bottom" color="0x6E6E6EFF">
+                        <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="22" />
+                    </Label>
+                    <Label id="lyricsNow" translation="[0, 80]" width="590" height="104" wrap="true" maxLines="3" vertAlign="center" color="0xF1F1F1FF">
+                        <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" />
+                    </Label>
+                    <Label id="lyricsAfter" translation="[0, 192]" width="590" height="78" wrap="true" maxLines="2" color="0x9A9A9AFF">
+                        <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="22" />
+                    </Label>
+                </Group>
             </Group>
         </Group>
 
@@ -114,6 +126,14 @@
             <Label id="chatLabel" translation="[12, 10]" width="346" height="420"
                 wrap="true" vertAlign="bottom" lineSpacing="2" color="0xF1F1F1FF">
                 <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="18" />
+            </Label>
+        </Group>
+
+        <!-- ===================== Stats overlay ("Stats overlay" setting, Playback) ===================== -->
+        <Group id="statsPanel" translation="[40, 40]" visible="false">
+            <Rectangle width="470" height="176" color="0x000000FF" opacity="0.7" />
+            <Label id="statsLabel" translation="[14, 10]" width="442" height="156" wrap="true" lineSpacing="2" color="0xF1F1F1FF">
+                <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="17" />
             </Label>
         </Group>
 

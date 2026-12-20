@@ -527,6 +527,7 @@ namespace Locale
         NoChat = "This video has no live chat"
         ChatLoading = "Loading the chat..."
         ChatEnded = "The chat stopped. Press Chat again to retry."
+        SpeedForChannel = "Speed for this channel: %1"
     end enum
 
     @locale
@@ -623,6 +624,8 @@ namespace Locale
         EditOnPhone = "Edit them on your phone: %1"
         NewLocalPlaylist = "New Playlet playlist"
         LocalNameMessage = "Name of the new Playlet playlist"
+        PhoneQr = "Edit on your phone (QR code)"
+        PhoneQrMessage = "Scan the code with your phone camera to see and change your Playlet playlists. Your phone has to be on the same Wi-Fi as the TV."
     end enum
 
     @locale
@@ -639,5 +642,14 @@ namespace Locale
         SpotifyTime = "%1 of that was Spotify songs."
         TopSongs = "Top songs and videos:"
         TopArtists = "Top artists and channels:"
+    end enum
+
+    @locale
+    enum BlockChannel
+        MenuOption = "Block channel"
+        Blocked = "Blocked %1. Unblock it in Settings, Content feed."
+        SettingTitle = "Blocked channels"
+        NoneBlocked = "No channels are blocked. Block one from the options menu of any of its videos."
+        UnblockMessage = "Pick a channel to unblock it."
     end enum
 end namespace

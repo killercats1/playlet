@@ -1,0 +1,81 @@
+import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' Timed lyrics from LRCLIB (lrclib.net, a free, open lyrics library): each line with the moment it's sung,
+' so the album art screen can light up the current line.
+namespace Lrclib
+
+    ' { text, source, synced: [{ t (ms), line }] } for a song, or invalid when LRCLIB has no timed lyrics for it.
+    function GetSyncedLyrics(title as string, artist as string, lengthSeconds as integer, cancellation as dynamic) as dynamic
+        if title = "" or artist = ""
+            return invalid
+        end if
+        request = HttpClient.Get("https://lrclib.net/api/search")
+        request.QueryParam("track_name", title)
+        request.QueryParam("artist_name", artist)
+        request.Header("User-Agent", "Playlet (https://github.com/iBicha/playlet)")
+        request.AttemptTimeoutMs(6000)
+        request.RetryCount(1)
+        request.NoTelemetry()
+        request.Cancellation(cancellation)
+        response = request.Await()
+        if not response.IsSuccess()
+            return invalid
+        end if
+        results = response.Json()
+        if not IsArray(results)
+            return invalid
+        end if
+
+        ' the timed result whose length is closest to the song's (a live or extended version is longer)
+        best = invalid
+        bestDiff = 999999
+        for each result in results
+            if IsAssociativeArray(result) and ValidString(result["syncedLyrics"]) <> "" and result["instrumental"] <> true
+                diff = 0
+                if lengthSeconds > 0 and IsNumber(result["duration"])
+                    diff = Abs(result["duration"] - lengthSeconds)
+                end if
+                if diff < bestDiff
+                    best = result
+                    bestDiff = diff
+                end if
+            end if
+        end for
+        ' more than 15 seconds off is most likely another recording: its timing would be wrong
+        if best = invalid or bestDiff > 15
+            return invalid
+        end if
+
+        synced = Lrclib.ParseLrc(ValidString(best["syncedLyrics"]))
+        if synced.Count() < 3
+            return invalid
+        end if
+        lines = []
+        for each entry in synced
+            lines.Push(entry.line)
+        end for
+        return {
+            text: lines.Join(`\n`)
+            source: "Lyrics: LRCLIB"
+            synced: synced
+        }
+    end function
+
+    ' "[01:23.45] some words" lines into [{ t: 83450, line: "some words" }], in time order.
+    function ParseLrc(lrc as string) as object
+        result = []
+        regex = CreateObject("roRegex", "^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", "")
+        for each rawLine in lrc.Split(`\n`)
+            match = regex.Match(rawLine.Trim())
+            if match.Count() = 4
+                ms = Int(Val(match[1]) * 60000 + Val(match[2]) * 1000)
+                result.Push({ t: ms, line: match[3].Trim() })
+            end if
+        end for
+        result.SortBy("t")
+        return result
+    end function
+
+end namespace

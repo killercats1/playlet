@@ -41,8 +41,12 @@ enum SpinMode
     Buffering = 2
 end enum
 
+' registry key of "Speed per channel"
+const CHANNEL_SPEEDS_KEY = "channel_speeds"
+
 ' Init() lives in the tiny VideoPlayerDevInit.bs because the @oninit/AutoBind injection requires Init in exactly
 ' one component scope; this file is shared with the test mock (tests/VideoPlayerDevMock).
+
 function Initialize()
     m.top.notificationInterval = 1
     m.top.seekMode = "accurate"
@@ -120,6 +124,9 @@ function Initialize()
     ' the album art screen's lyrics: the job, and how far the text can scroll (px, 0 = no lyrics)
     m.lyricsJob = invalid
     m.lyricsScrollRange = 0
+    ' timed lyrics ([{ t, line }]) and the line showing now (-1 = before the first line)
+    m.lyricsSynced = invalid
+    m.lyricsSyncedIndex = -2
     ' live chat: the panel, its polling timer and job, where it continues, and the last lines shown
     m.chatPanel = m.top.findNode("chatPanel")
     m.chatTimer = invalid
@@ -127,8 +134,14 @@ function Initialize()
     m.chatContinuation = ""
     m.chatOn = false
     m.chatLines = []
+    ' stats overlay: the panel, its 1-second timer, and the last video segment seen (resolution, bitrate)
+    m.statsPanel = m.top.findNode("statsPanel")
+    m.statsTimer = invalid
+    m.statsVideoSegment = invalid
     ' whether Playlet changed the device's playback speed (at normal speed it's left alone otherwise)
     m.speedTouched = false
+    ' "Speed per channel": { channelId: speed }, read from the registry the first time it's needed
+    m.channelSpeeds = invalid
     ' the autoplay countdown dialog while it shows
     m.upNextDialog = invalid
     m.countdownTimer = invalid
@@ -352,7 +365,6 @@ function PushTransportToRenderers() as void
     m.trickPlayBar.glyph = m.transport.glyph
     m.trickPlayBar.isLive = isLive
     m.trickPlayBar.positionMs = m.transport.positionMs
-    ScrollLyrics()
     m.trickPlayBar.durationMs = m.transport.durationMs
 
     if mode <> TransportController.Mode.Idle or isLive
@@ -951,11 +963,55 @@ function RememberSpeed() as boolean
     return m.preferences <> invalid and m.preferences["playback.remember_speed"] = true
 end function
 
+' "Speed per channel" (on by default): the Speed button sets the speed for the playing video's channel.
+function ChannelSpeedsEnabled() as boolean
+    return m.preferences = invalid or m.preferences["playback.speed_per_channel"] <> false
+end function
+
+' the speed saved for the playing video's channel, or 0
+function SavedChannelSpeed() as float
+    if not ChannelSpeedsEnabled()
+        return 0
+    end if
+    channelId = CurrentChannelId()
+    if channelId = ""
+        return 0
+    end if
+    if m.channelSpeeds = invalid
+        m.channelSpeeds = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(CHANNEL_SPEEDS_KEY)))
+        if not IsAssociativeArray(m.channelSpeeds)
+            m.channelSpeeds = {}
+        end if
+    end if
+    speed = m.channelSpeeds[channelId]
+    if IsNumber(speed) and speed >= 0.25 and speed <= 4
+        return speed
+    end if
+    return 0
+end function
+
+function SaveChannelSpeed(channelId as string, speed as float) as void
+    SavedChannelSpeed()
+    m.channelSpeeds.Delete(channelId)
+    ' the registry is small: 40 channels at most
+    keys = m.channelSpeeds.Keys()
+    while keys.Count() >= 40
+        m.channelSpeeds.Delete(keys.Shift())
+    end while
+    m.channelSpeeds[channelId] = speed
+    RegistryUtils.Write(CHANNEL_SPEEDS_KEY, FormatJson(m.channelSpeeds))
+end function
+
 function SpeedSupported() as boolean
     return m.top.hasField("playbackSpeed")
 end function
 
 function PreferredSpeed() as float
+    ' a speed picked for this video's channel comes first
+    channelSpeed = SavedChannelSpeed()
+    if channelSpeed > 0
+        return channelSpeed
+    end if
     ' "Remember playback speed": the first video of a session starts at the speed saved last time
     if m.videoQueue.playbackSpeedRestored <> true
         m.videoQueue.playbackSpeedRestored = true
@@ -989,9 +1045,18 @@ function CyclePlaybackSpeed() as void
             exit for
         end if
     end for
-    m.videoQueue.preferredPlaybackSpeed = nextSpeed
-    if RememberSpeed()
-        RegistryUtils.Write(RegistryUtils.PLAYBACK_SPEED, nextSpeed.ToStr())
+    channelId = ""
+    if ChannelSpeedsEnabled()
+        channelId = CurrentChannelId()
+    end if
+    if channelId <> ""
+        ' kept for this channel only: other channels keep their own speed
+        SaveChannelSpeed(channelId, nextSpeed)
+    else
+        m.videoQueue.preferredPlaybackSpeed = nextSpeed
+        if RememberSpeed()
+            RegistryUtils.Write(RegistryUtils.PLAYBACK_SPEED, nextSpeed.ToStr())
+        end if
     end if
     ApplyPlaybackSpeed()
     ' some Rokus only take a new speed on a (re)start of playback: pause, set it, resume
@@ -1025,7 +1090,9 @@ end function
 
 function UpdateSpeedLabel(justChanged as boolean) as void
     speed = PreferredSpeed()
-    if Abs(speed - 1.0) > 0.01
+    if justChanged and SavedChannelSpeed() > 0
+        m.buttonRow.statusText = Tr(Locale.Player.SpeedForChannel).Replace("%1", FormatSpeed(speed))
+    else if Abs(speed - 1.0) > 0.01
         m.buttonRow.statusText = Tr(Locale.Player.SpeedValue).Replace("%1", FormatSpeed(speed))
     else if justChanged
         m.buttonRow.statusText = Tr(Locale.Player.SpeedNormal)
@@ -1436,6 +1503,7 @@ function OnVideoState(event as object) as void
         ' the picked speed, also after a stream retry or a resume (cheap: only set when it differs)
         ApplyPlaybackSpeed()
         if not m.firstFrameSeen
+            StartStats()
             m.firstFrameSeen = true
             m.transport.OnReady()
             m.spinner.mode = SpinMode.Off
@@ -1575,6 +1643,8 @@ function OnPosition(event as object) as void
     posMs = Int(event.getData() * 1000)
     m.transport.OnPosition(posMs)
     ApplyTransport()
+    ' lyrics follow the song even while the controls are hidden
+    ScrollLyrics()
     EnforceTransportFreeze("OnPosition") ' OnPosition only fires while playing, so it catches a transport auto-resumed with no state-change edge.
 
     ' EnforceTransportFreeze can finish playback (FinishEof at the end of content under a transport), which
@@ -2372,7 +2442,13 @@ function LoadLyrics(content as object) as void
         m.lyricsJob.cancel = true
     end if
     m.lyricsJob = JobSystem.CreateCallback(OnLyricsJobDone)
-    JobSystem.QueueJob(m.jobQueue, Jobs.LyricsJob, { videoId: ValidString(content.videoId) }, m.lyricsJob)
+    input = { videoId: ValidString(content.videoId) }
+    if content.hasField("spotifyTitle")
+        input.title = ValidString(content.spotifyTitle)
+        input.artist = ValidString(content.spotifyArtist)
+        input.lengthSeconds = ValidInt(content.spotifyLengthSeconds)
+    end if
+    JobSystem.QueueJob(m.jobQueue, Jobs.LyricsJob, input, m.lyricsJob)
 end function
 
 function OnLyricsJobDone(event as object) as void
@@ -2387,13 +2463,29 @@ function OnLyricsJobDone(event as object) as void
     if source <> ""
         text += `\n\n` + source
     end if
-    label = m.musicMode.findNode("lyricsLabel")
-    label.text = text
-    label.translation = [0, 0]
     m.musicMode.findNode("musicInfo").translation = [610, 90]
     m.musicMode.findNode("musicTitle").maxLines = 2
     m.musicMode.findNode("musicHint").visible = false
     m.musicMode.findNode("lyricsBox").visible = true
+    label = m.musicMode.findNode("lyricsLabel")
+    label.translation = [0, 0]
+
+    synced = info.data.synced
+    if IsArray(synced) and synced.Count() > 0
+        m.lyricsSynced = synced
+        m.lyricsSyncedIndex = -2
+        label.text = ""
+        label.visible = false
+        m.musicMode.findNode("syncedLyrics").visible = true
+        m.lyricsScrollRange = 0
+        ShowSyncedLyrics(m.transport.positionMs)
+        return
+    end if
+
+    m.lyricsSynced = invalid
+    m.musicMode.findNode("syncedLyrics").visible = false
+    label.visible = true
+    label.text = text
     m.lyricsScrollRange = label.boundingRect().height - 250
     if m.lyricsScrollRange < 0
         m.lyricsScrollRange = 0
@@ -2407,10 +2499,14 @@ function HideLyrics() as void
         m.lyricsJob = invalid
     end if
     m.lyricsScrollRange = 0
+    m.lyricsSynced = invalid
+    m.lyricsSyncedIndex = -2
     if m.musicMode = invalid
         return
     end if
     m.musicMode.findNode("lyricsBox").visible = false
+    m.musicMode.findNode("syncedLyrics").visible = false
+    m.musicMode.findNode("lyricsLabel").visible = true
     m.musicMode.findNode("lyricsLabel").text = ""
     m.musicMode.findNode("musicHint").visible = true
     m.musicMode.findNode("musicTitle").maxLines = 3
@@ -2419,14 +2515,21 @@ end function
 
 ' Unsynced lyrics follow the song roughly: the text scrolls evenly from 8% to 92% of the song.
 function ScrollLyrics() as void
-    if m.lyricsScrollRange <= 0 or not m.isMusicSong
+    if not m.isMusicSong or m.musicMode = invalid
         return
     end if
-    durationMs = m.trickPlayBar.durationMs
+    if m.lyricsSynced <> invalid
+        ShowSyncedLyrics(m.transport.positionMs)
+        return
+    end if
+    if m.lyricsScrollRange <= 0
+        return
+    end if
+    durationMs = m.transport.durationMs
     if durationMs <= 0
         return
     end if
-    progress = (m.trickPlayBar.positionMs - durationMs * 0.08) / (durationMs * 0.84)
+    progress = (m.transport.positionMs - durationMs * 0.08) / (durationMs * 0.84)
     if progress < 0
         progress = 0
     else if progress > 1
@@ -2435,10 +2538,136 @@ function ScrollLyrics() as void
     m.musicMode.findNode("lyricsLabel").translation = [0, -Int(progress * m.lyricsScrollRange)]
 end function
 
+'' Timed lyrics: the line being sung, with the two before it and the two after it.
+function ShowSyncedLyrics(positionMs as integer) as void
+    lines = m.lyricsSynced
+    ' a line lights up a moment early, so it's there when it's sung
+    at = positionMs + 300
+    index = -1
+    for i = 0 to lines.Count() - 1
+        if lines[i].t > at
+            exit for
+        end if
+        index = i
+    end for
+    if index = m.lyricsSyncedIndex
+        return
+    end if
+    m.lyricsSyncedIndex = index
+
+    before = []
+    for i = index - 2 to index - 1
+        if i >= 0
+            before.Push(lines[i].line)
+        end if
+    end for
+    now = ""
+    if index >= 0
+        now = lines[index].line
+    end if
+    if now = ""
+        now = "♪"
+    end if
+    after = []
+    for i = index + 1 to index + 2
+        if i < lines.Count()
+            after.Push(lines[i].line)
+        end if
+    end for
+    m.musicMode.findNode("lyricsBefore").text = before.Join(`\n`)
+    m.musicMode.findNode("lyricsNow").text = now
+    m.musicMode.findNode("lyricsAfter").text = after.Join(`\n`)
+end function
+
+' "Stats overlay" (Settings, Playback; off by default): resolution, codecs, bitrate and connection speed,
+' updated every second, in the top left corner.
+function StartStats() as void
+    if m.statsTimer <> invalid or m.statsPanel = invalid
+        return
+    end if
+    if m.preferences = invalid or m.preferences["playback.stats_overlay"] <> true
+        return
+    end if
+    m.statsTimer = m.top.createChild("Timer")
+    m.statsTimer.duration = 1
+    m.statsTimer.repeat = true
+    m.statsTimer.observeFieldScoped("fire", FuncName(OnStatsTimer))
+    m.statsTimer.control = "start"
+    UpdateMusicModeVisible()
+    OnStatsTimer()
+end function
+
+function StopStats() as void
+    if m.statsTimer <> invalid
+        m.statsTimer.control = "stop"
+        m.statsTimer.unobserveFieldScoped("fire")
+        m.top.removeChild(m.statsTimer)
+        m.statsTimer = invalid
+    end if
+    if m.statsPanel <> invalid
+        m.statsPanel.visible = false
+    end if
+end function
+
+function OnStatsTimer() as void
+    if m.onCloseCalled = true
+        return
+    end if
+    segment = m.top.streamingSegment
+    if IsAssociativeArray(segment) and (segment.segType = SegmentType.Video or segment.segType = SegmentType.Mux)
+        m.statsVideoSegment = segment
+    end if
+
+    resolution = "?"
+    segmentKbps = ""
+    if m.statsVideoSegment <> invalid
+        width = ValidInt(m.statsVideoSegment.width)
+        height = ValidInt(m.statsVideoSegment.height)
+        if width > 0 and height > 0
+            resolution = width.ToStr() + "x" + height.ToStr()
+        end if
+        bps = ValidInt(m.statsVideoSegment.segBitrateBps)
+        if bps > 0
+            segmentKbps = ", " + (bps \ 1000).ToStr() + " kbps"
+        end if
+    end if
+    connection = "?"
+    streamInfo = m.top.streamInfo
+    if IsAssociativeArray(streamInfo) and ValidInt(streamInfo.measuredBitrate) > 0
+        connection = FormatMbps(ValidInt(streamInfo.measuredBitrate))
+    end if
+    content = m.top.content
+    videoId = ""
+    backend = ""
+    if content <> invalid
+        videoId = ValidString(content.videoId)
+        if content.hasField("backend")
+            backend = ValidString(content.backend)
+        end if
+    end if
+    lines = [
+        `Video: ${resolution} ${ValidString(m.top.videoFormat)}${segmentKbps}`
+        `Audio: ${ValidString(m.top.audioFormat)}`
+        `Connection: ${connection}`
+        `State: ${ValidString(m.top.state)}, speed ${FormatSpeed(PreferredSpeed())}`
+        `Video ID: ${videoId}  ${backend}`
+    ]
+    m.statsPanel.findNode("statsLabel").text = lines.Join(`\n`)
+end function
+
+' 12345678 (bits/s) -> "12.3 Mbps"
+function FormatMbps(bps as integer) as string
+    tenths = bps \ 100000
+    return (tenths \ 10).ToStr() + "." + (tenths mod 10).ToStr() + " Mbps"
+end function
+
 function UpdateMusicModeVisible() as void
     ' the chat panel only shows full screen too
     if m.chatPanel <> invalid
         m.chatPanel.visible = m.chatOn and m.container <> invalid and m.container.fullscreen = true
+    end if
+    if m.statsPanel <> invalid
+        m.statsPanel.visible = m.statsTimer <> invalid and m.container <> invalid and m.container.fullscreen = true
     end if
     if m.musicMode = invalid
         return
@@ -2714,6 +2943,7 @@ function OnClose() as void
     m.playbackTelemetry.SendSummary()
     RecordWrapped()
     StopChat()
+    StopStats()
 
     ' A closed player must not react to anything anymore. The onCloseCalled guards already make the handlers
     ' no-ops; unobserving stops the traffic at the source — late device edges from the async stop, a stray

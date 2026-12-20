@@ -1,0 +1,27 @@
+import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+function Init()
+    m.urlLabel = m.top.findNode("urlLabel")
+    m.qrCode = m.top.findNode("QrCodePoster")
+    m.top.width = "920"
+    m.top.findNode("okButton").text = Tr(Locale.Buttons.Close)
+    m.top.findNode("scanLabel").text = Tr(Locale.Dialogs.ScanTheQrCode)
+    m.top.observeFieldScoped("buttonSelected", FuncName(Close))
+end function
+
+function OnNodeReady() as void
+    address = m.webServer@.GetServerAddress()
+    if StringUtils.IsNullOrEmpty(address)
+        m.urlLabel.text = Tr(Locale.Dialogs.IpAddressNotAvailable)
+        return
+    end if
+    url = address + m.top.path
+    m.urlLabel.text = url
+    m.qrCode.text = url
+end function
+
+function Close()
+    m.top.close = true
+end function

@@ -149,6 +149,7 @@ function SaveToPlaylistLocalChoose() as void
         end if
     end for
     buttons.Push(Tr(Locale.SaveToPlaylist.NewLocalPlaylist))
+    buttons.Push(Tr(Locale.SaveToPlaylist.PhoneQr))
     buttons.Push(Tr(Locale.Buttons.Cancel))
 
     message = Tr(Locale.SaveToPlaylist.LocalMessage)
@@ -200,6 +201,14 @@ function OnSaveToPlaylistLocalChoice(event as object) as void
         keyboardDialog.buttons = [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)]
         keyboardDialog.observeFieldScoped("buttonSelected", FuncName(OnSaveToPlaylistLocalName))
         m.top.getScene().dialog = keyboardDialog
+    else if index = names.Count() + 1
+        ' the phone page, as a QR code
+        qrDialog = CreateObject("roSGNode", "PhonePageDialog")
+        qrDialog.path = "/playlists"
+        qrDialog.primaryTitle = Tr(Locale.SaveToPlaylist.LocalTitle)
+        qrDialog.message = Tr(Locale.SaveToPlaylist.PhoneQrMessage)
+        qrDialog@.BindNode()
+        m.top.getScene().dialog = qrDialog
     end if
 end function
 

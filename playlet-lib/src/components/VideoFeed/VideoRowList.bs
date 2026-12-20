@@ -4,6 +4,7 @@ import "pkg:/components/JobSystem/Jobs.bs"
 import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/components/Navigation/LongPress.bs"
 import "pkg:/components/PlaylistView/PlaylistUtils.bs"
+import "pkg:/components/Services/FeedFilters/FeedFilters.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
 import "pkg:/components/VideoDetailsView/VideoDetailsUtils.bs"
 import "pkg:/components/VideoFeed/FeedLoadState.bs"
@@ -192,6 +193,9 @@ function GetContextMenuOptionsForItem(rowItem as object) as object
         authorId = rowItem.authorId
         if not StringUtils.IsNullOrEmpty(authorId)
             options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.OpenChannel), m.top, "OpenVideoChannel", [rowItem]))
+            if not isSpotifySong
+                options.push(ContextMenuUtils.CreateOption(Tr(Locale.BlockChannel.MenuOption), m.top, "BlockChannel", [rowItem]))
+            end if
         end if
     else if rowItem.type = "playlist"
         options.push(ContextMenuUtils.CreateOption(Tr(Locale.ContextMenu.PlayPlaylist), m.videoQueue, "FuncPlayPlaylist", [rowItem, 0]))
@@ -250,6 +254,35 @@ end function
 
 function OpenChannel(channel as object)
     ChannelUtils.Open(channel)
+end function
+
+' "Block channel": the channel's videos leave every row on this screen now, and every feed from now on.
+function BlockChannel(video as object) as void
+    authorId = ValidString(video.authorId)
+    if authorId = ""
+        return
+    end if
+    name = ""
+    if video.hasField("_author")
+        name = ValidString(video._author)
+    end if
+    FeedFilters.Block(authorId, name)
+    row = video.getParent()
+    if row <> invalid
+        rows = [row]
+        root = row.getParent()
+        if root <> invalid
+            rows = root.getChildren(-1, 0)
+        end if
+        for each feedRow in rows
+            for each item in feedRow.getChildren(-1, 0)
+                if item.hasField("authorId") and item.authorId = authorId
+                    feedRow.removeChild(item)
+                end if
+            end for
+        end for
+    end if
+    ShowRowListNotification(Tr(Locale.BlockChannel.Blocked).Replace("%1", name), video)
 end function
 
 ' "Not interested" (kind "notInterested") or "Don't recommend channel" (kind "channel"): tells YouTube, and takes

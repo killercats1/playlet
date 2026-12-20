@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "New: a big banner on Home, live chat on live streams, NEW badges on fresh videos from channels you watch a lot, and Playlet playlists on the TV you can edit from your phone (Save to playlist)."
+const WHATS_NEW = "New: timed lyrics that light up as the song plays, Block channel in the video menu, speed remembered per channel, a QR code for your Playlet playlists, and a Stats overlay (Settings, Playback)."

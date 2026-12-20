@@ -1,9 +1,11 @@
 import "pkg:/components/Services/Innertube/MusicLyrics.bs"
+import "pkg:/components/Services/Lrclib/Lrclib.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
 
-' A song's lyrics for the player's album art screen. input: { videoId } (a YouTube id).
-' success data: { text, source }; kept in cachefs so a replay doesn't ask again.
+' A song's lyrics for the player's album art screen. input: { videoId (a YouTube id), title, artist, lengthSeconds }.
+' Timed lyrics (LRCLIB) when there are some, else YouTube Music's plain ones.
+' success data: { text, source, synced? }; kept in cachefs so a replay doesn't ask again.
 @job("LyricsJob")
 function ExecuteJob() as void
     input = JobGetInput()
@@ -12,7 +14,7 @@ function ExecuteJob() as void
         JobError("No video")
         return
     end if
-    cacheFile = "cachefs:/lyrics_" + videoId + ".json"
+    cacheFile = "cachefs:/lyrics2_" + videoId + ".json"
     cached = ReadAsciiFile(cacheFile)
     if cached <> ""
         json = StringUtils.ParseJsonSafe(cached)
@@ -21,7 +23,14 @@ function ExecuteJob() as void
             return
         end if
     end if
-    lyrics = InnertubeMusic.GetLyrics(videoId, JobGetCancellation())
+    lyrics = Lrclib.GetSyncedLyrics(ValidString(input.title), ValidString(input.artist), ValidInt(input.lengthSeconds), JobGetCancellation())
+    if JobIsCancelled()
+        JobCancel()
+        return
+    end if
+    if lyrics = invalid
+        lyrics = InnertubeMusic.GetLyrics(videoId, JobGetCancellation())
+    end if
     if JobIsCancelled()
         JobCancel()
         return

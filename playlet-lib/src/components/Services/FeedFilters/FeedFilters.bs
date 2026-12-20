@@ -10,6 +10,8 @@ namespace FeedFilters
     const REGISTRY_KEY = "feed_hidden"
     const MAX_VIDEOS = 100
     const MAX_CHANNELS = 60
+    const BLOCKED_KEY = "feed_blocked"
+    const MAX_BLOCKED = 50
 
     ' -> { videos: [ids], channels: [ids] }
     function Load() as object
@@ -68,11 +70,70 @@ namespace FeedFilters
                 lookup.channels[id] = true
             end if
         end for
+        lookup.channels.Append(FeedFilters.LoadBlockedLookup())
         return lookup
     end function
 
     function Clear() as void
         RegistryUtils.Delete(REGISTRY_KEY)
+    end function
+
+    ' Blocked channels ("Block channel" in a video's menu): gone from every feed, Search and autoplay, with or
+    ' without a YouTube account, until unblocked in Settings. -> [{ id, name }]
+    function LoadBlocked() as object
+        saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(BLOCKED_KEY)))
+        result = []
+        if IsArray(saved)
+            for each entry in saved
+                if IsAssociativeArray(entry) and IsString(entry.id) and entry.id <> ""
+                    result.Push({ id: entry.id, name: ValidString(entry.name) })
+                end if
+            end for
+        end if
+        return result
+    end function
+
+    ' -> { channelId: true }
+    function LoadBlockedLookup() as object
+        lookup = {}
+        for each entry in FeedFilters.LoadBlocked()
+            lookup[entry.id] = true
+        end for
+        return lookup
+    end function
+
+    function Block(id as string, name as string) as void
+        if id = ""
+            return
+        end if
+        blocked = []
+        for each entry in FeedFilters.LoadBlocked()
+            if entry.id <> id
+                blocked.Push(entry)
+            end if
+        end for
+        if name.Len() > 40
+            name = name.Left(40)
+        end if
+        blocked.Push({ id: id, name: name })
+        while blocked.Count() > MAX_BLOCKED
+            blocked.Shift()
+        end while
+        RegistryUtils.Write(BLOCKED_KEY, FormatJson(blocked))
+    end function
+
+    function Unblock(id as string) as void
+        blocked = []
+        for each entry in FeedFilters.LoadBlocked()
+            if entry.id <> id
+                blocked.Push(entry)
+            end if
+        end for
+        if blocked.Count() = 0
+            RegistryUtils.Delete(BLOCKED_KEY)
+        else
+            RegistryUtils.Write(BLOCKED_KEY, FormatJson(blocked))
+        end if
     end function
 
 end namespace

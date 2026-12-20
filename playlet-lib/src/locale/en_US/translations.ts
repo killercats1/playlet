@@ -1960,5 +1960,37 @@
         <source>Name of the new Playlet playlist</source>
         <translation>Name of the new Playlet playlist</translation>
     </message>
+    <message>
+        <source>Edit on your phone (QR code)</source>
+        <translation>Edit on your phone (QR code)</translation>
+    </message>
+    <message>
+        <source>Scan the code with your phone camera to see and change your Playlet playlists. Your phone has to be on the same Wi-Fi as the TV.</source>
+        <translation>Scan the code with your phone camera to see and change your Playlet playlists. Your phone has to be on the same Wi-Fi as the TV.</translation>
+    </message>
+    <message>
+        <source>Block channel</source>
+        <translation>Block channel</translation>
+    </message>
+    <message>
+        <source>Blocked %1. Unblock it in Settings, Content feed.</source>
+        <translation>Blocked %1. Unblock it in Settings, Content feed.</translation>
+    </message>
+    <message>
+        <source>Blocked channels</source>
+        <translation>Blocked channels</translation>
+    </message>
+    <message>
+        <source>No channels are blocked. Block one from the options menu of any of its videos.</source>
+        <translation>No channels are blocked. Block one from the options menu of any of its videos.</translation>
+    </message>
+    <message>
+        <source>Pick a channel to unblock it.</source>
+        <translation>Pick a channel to unblock it.</translation>
+    </message>
+    <message>
+        <source>Speed for this channel: %1</source>
+        <translation>Speed for this channel: %1</translation>
+    </message>
 </context>
 </TS>

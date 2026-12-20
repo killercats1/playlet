@@ -1,5 +1,6 @@
 import "pkg:/components/Dialog/DialogUtils.bs"
 import "pkg:/components/Services/DeArrow/DeArrow.bs"
+import "pkg:/components/Services/FeedFilters/FeedFilters.bs"
 import "pkg:/components/Services/Invidious/InvidiousService.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
 
@@ -91,8 +92,17 @@ function ExecuteJob() as void
                 feedContentNode.title = response.result.title
             end if
 
+            ' blocked channels are dropped everywhere but on their own page
+            blocked = FeedFilters.LoadBlockedLookup()
+            ownChannel = ""
+            if IsAssociativeArray(feedSource.pathParams)
+                ownChannel = ValidString(feedSource.pathParams.ucid)
+            end if
             itemNodes = []
             for each item in response.result.items
+                if blocked.Count() > 0 and IsAssociativeArray(item) and IsString(item.authorId) and item.authorId <> ownChannel and blocked.DoesExist(item.authorId)
+                    continue for
+                end if
                 itemNode = InvidiousContent.ToRowCellContentNode(item, instance)
                 if itemNode <> invalid
                     itemNode.feedSourcesIndex = feedSourcesIndex
