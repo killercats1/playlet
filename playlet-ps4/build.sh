@@ -2,12 +2,12 @@
 # Builds the PS4 package (fake-signed .pkg for consoles running homebrew).
 #
 # Needs the OpenOrbis toolchain (see tools/setup-toolchain.sh), clang and ld.lld.
-#   OO_PS4_TOOLCHAIN=/opt/oo/usr/lib/OpenOrbisSDK ./build.sh
+#   ./build.sh   (or OO_PS4_TOOLCHAIN=/path/to/PS4Toolchain ./build.sh)
 # Output: build/ps4/IV0000-PLET00001_00-PLAYLETPS4000000.pkg
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TC="${OO_PS4_TOOLCHAIN:-/opt/oo/usr/lib/OpenOrbisSDK}"
+TC="${OO_PS4_TOOLCHAIN:-/opt/oo054/OpenOrbis/PS4Toolchain}"
 TITLE="Playlet"
 TITLE_ID="PLET00001"
 CONTENT_ID="IV0000-${TITLE_ID}_00-PLAYLETPS4000000"
@@ -64,12 +64,11 @@ ld.lld "${OBJS[@]}" -o "$OUT/playlet.elf" -m elf_x86_64 -pie --script "$TC/link.
 echo "== eboot"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/sce_sys/about" "$STAGE/sce_module" "$STAGE/assets/fonts"
-(cd "$OUT" && "$TC/bin/linux/create-eboot" -in playlet.elf -out playlet.oelf >/dev/null)
-mv "$OUT/eboot.bin" "$STAGE/eboot.bin"
+"$TC/bin/linux/create-fself" -in="$OUT/playlet.elf" -out="$OUT/playlet.oelf" --eboot "$STAGE/eboot.bin" --paid 0x3800000000000011 >/dev/null
 
 echo "== staging"
-cp "$TC/bin/data/right.sprx" "$STAGE/sce_sys/about/"
-cp "$TC/bin/data/modules/libc.prx" "$TC/bin/data/modules/libSceFios2.prx" "$STAGE/sce_module/"
+cp "$TC/src/modules/right.sprx" "$STAGE/sce_sys/about/"
+cp "$TC/src/modules/libc.prx" "$TC/src/modules/libSceFios2.prx" "$STAGE/sce_module/"
 cp assets/fonts/*.ttf "$STAGE/assets/fonts/"
 cp assets/icon0.png "$STAGE/sce_sys/icon0.png"
 [ -f assets/pic1.png ] && cp assets/pic1.png "$STAGE/sce_sys/pic1.png"
