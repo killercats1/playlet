@@ -1992,5 +1992,85 @@
         <source>Speed for this channel: %1</source>
         <translation>Speed for this channel: %1</translation>
     </message>
+    <message>
+        <source>Kid lock</source>
+        <translation>Kid lock</translation>
+    </message>
+    <message>
+        <source>Enter the Kid lock PIN to open Settings.</source>
+        <translation>Enter the Kid lock PIN to open Settings.</translation>
+    </message>
+    <message>
+        <source>That PIN is not right.</source>
+        <translation>That PIN is not right.</translation>
+    </message>
+    <message>
+        <source>Kid lock is on: Settings needs the PIN.</source>
+        <translation>Kid lock is on: Settings needs the PIN.</translation>
+    </message>
+    <message>
+        <source>Change PIN</source>
+        <translation>Change PIN</translation>
+    </message>
+    <message>
+        <source>Daily limit: %1</source>
+        <translation>Daily limit: %1</translation>
+    </message>
+    <message>
+        <source>Turn off Kid lock</source>
+        <translation>Turn off Kid lock</translation>
+    </message>
+    <message>
+        <source>Kid lock is off.</source>
+        <translation>Kid lock is off.</translation>
+    </message>
+    <message>
+        <source>Daily watch time</source>
+        <translation>Daily watch time</translation>
+    </message>
+    <message>
+        <source>When the time is used up, videos stop until tomorrow. The PIN gives 30 more minutes.</source>
+        <translation>When the time is used up, videos stop until tomorrow. The PIN gives 30 more minutes.</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>No limit</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1 h</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>Choose a 4-digit PIN for Kid lock.</source>
+        <translation>Choose a 4-digit PIN for Kid lock.</translation>
+    </message>
+    <message>
+        <source>Enter the same PIN again.</source>
+        <translation>Enter the same PIN again.</translation>
+    </message>
+    <message>
+        <source>The PIN has to be 4 digits.</source>
+        <translation>The PIN has to be 4 digits.</translation>
+    </message>
+    <message>
+        <source>The two PINs are different. Nothing was changed.</source>
+        <translation>The two PINs are different. Nothing was changed.</translation>
+    </message>
+    <message>
+        <source>Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here.</source>
+        <translation>Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here.</translation>
+    </message>
+    <message>
+        <source>Time is up for today</source>
+        <translation>Time is up for today</translation>
+    </message>
+    <message>
+        <source>Today watch time is used up. Enter the PIN for 30 more minutes.</source>
+        <translation>Today watch time is used up. Enter the PIN for 30 more minutes.</translation>
+    </message>
 </context>
 </TS>

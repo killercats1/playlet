@@ -652,4 +652,28 @@ namespace Locale
         NoneBlocked = "No channels are blocked. Block one from the options menu of any of its videos."
         UnblockMessage = "Pick a channel to unblock it."
     end enum
+
+    @locale
+    enum KidLock
+        Title = "Kid lock"
+        EnterPinForSettings = "Enter the Kid lock PIN to open Settings."
+        WrongPin = "That PIN is not right."
+        IsOnMessage = "Kid lock is on: Settings needs the PIN."
+        ChangePin = "Change PIN"
+        DailyLimit = "Daily limit: %1"
+        TurnOff = "Turn off Kid lock"
+        TurnedOff = "Kid lock is off."
+        DailyLimitTitle = "Daily watch time"
+        DailyLimitMessage = "When the time is used up, videos stop until tomorrow. The PIN gives 30 more minutes."
+        NoLimit = "No limit"
+        Hours = "%1 h"
+        Minutes = "%1 min"
+        ChoosePin = "Choose a 4-digit PIN for Kid lock."
+        ConfirmPin = "Enter the same PIN again."
+        PinMustBe4Digits = "The PIN has to be 4 digits."
+        PinsDontMatch = "The two PINs are different. Nothing was changed."
+        TurnedOn = "Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here."
+        TimeUp = "Time is up for today"
+        TimeUpMessage = "Today watch time is used up. Enter the PIN for 30 more minutes."
+    end enum
 end namespace

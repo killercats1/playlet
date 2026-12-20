@@ -1,0 +1,135 @@
+import "pkg:/source/utils/Types.bs"
+
+' The album art screen's background: a dark shade of the cover's main colour.
+' input: { url } (the album picture); success data: { color: "#RRGGBBFF" }. Kept in cachefs per picture.
+@job("AlbumColorJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    url = ValidString(input.url)
+    if url = ""
+        JobError("No picture")
+        return
+    end if
+
+    digest = CreateObject("roEVPDigest")
+    digest.Setup("md5")
+    urlBytes = CreateObject("roByteArray")
+    urlBytes.FromAsciiString(url)
+    cacheFile = "cachefs:/albumcolor_" + digest.Process(urlBytes) + ".txt"
+    cached = ReadAsciiFile(cacheFile)
+    if cached.StartsWith("#")
+        JobSuccessData({ color: cached })
+        return
+    end if
+
+    imageFile = "tmp:/album_color.jpg"
+    transfer = CreateObject("roUrlTransfer")
+    transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    transfer.InitClientCertificates()
+    transfer.SetUrl(url)
+    if transfer.GetToFile(imageFile) <> 200
+        JobError("Couldn't download the picture")
+        return
+    end if
+    if JobIsCancelled()
+        JobCancel()
+        return
+    end if
+
+    bitmap = CreateObject("roBitmap", imageFile)
+    DeleteFile(imageFile)
+    if bitmap = invalid
+        JobError("Couldn't read the picture")
+        return
+    end if
+    color = AlbumColor(bitmap)
+    if color = ""
+        JobError("No colour")
+        return
+    end if
+    WriteAsciiFile(cacheFile, color)
+    JobSuccessData({ color: color })
+end function
+
+' 12x12 points of the picture, the colourful ones counting more, darkened for a background.
+function AlbumColor(bitmap as object) as string
+    width = bitmap.GetWidth()
+    height = bitmap.GetHeight()
+    if width < 2 or height < 2
+        return ""
+    end if
+    red = 0.0
+    green = 0.0
+    blue = 0.0
+    total = 0.0
+    for i = 0 to 11
+        for j = 0 to 11
+            x = Int((i + 0.5) * width / 12)
+            y = Int((j + 0.5) * height / 12)
+            pixel = bitmap.GetByteArray(x, y, 1, 1)
+            if pixel <> invalid and pixel.Count() >= 3
+                r = pixel[0]
+                g = pixel[1]
+                b = pixel[2]
+                high = MaxOf3(r, g, b)
+                low = MinOf3(r, g, b)
+                ' grey, near-black and near-white points barely count
+                weight = 0.05 + (high - low) / 255.0
+                if high < 30
+                    weight = weight * 0.2
+                end if
+                red += r * weight
+                green += g * weight
+                blue += b * weight
+                total += weight
+            end if
+        end for
+    end for
+    if total <= 0
+        return ""
+    end if
+    red = red / total
+    green = green / total
+    blue = blue / total
+    ' darkest enough to read white text on: the brightest channel at 80
+    high = MaxOf3(red, green, blue)
+    if high < 1
+        return ""
+    end if
+    scale = 80 / high
+    return "#" + Hex2(red * scale) + Hex2(green * scale) + Hex2(blue * scale) + "FF"
+end function
+
+function MaxOf3(a as dynamic, b as dynamic, c as dynamic) as dynamic
+    result = a
+    if b > result
+        result = b
+    end if
+    if c > result
+        result = c
+    end if
+    return result
+end function
+
+function MinOf3(a as dynamic, b as dynamic, c as dynamic) as dynamic
+    result = a
+    if b < result
+        result = b
+    end if
+    if c < result
+        result = c
+    end if
+    return result
+end function
+
+' 0-255 -> "0A"; never below 22 (broadcast safe)
+function Hex2(value as dynamic) as string
+    number = Int(value)
+    if number < 22
+        number = 22
+    else if number > 235
+        number = 235
+    end if
+    digits = "0123456789ABCDEF"
+    return digits.Mid(number \ 16, 1) + digits.Mid(number mod 16, 1)
+end function

@@ -1,0 +1,170 @@
+import "pkg:/source/utils/RegistryUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' Kid lock (Settings, Miscellaneous): a 4-digit PIN guards Settings, and an optional daily watch-time limit
+' stops videos once it's used up (the PIN gives 30 more minutes). The PIN is kept hashed in the registry.
+namespace KidLock
+
+    const LOCK_KEY = "kid_lock"
+    const TIME_KEY = "kid_time"
+    const EXTRA_SECONDS = 1800
+
+    function Load() as object
+        saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(LOCK_KEY)))
+        if not IsAssociativeArray(saved)
+            saved = {}
+        end if
+        return { pin: ValidString(saved.pin), limit: ValidInt(saved.limit) }
+    end function
+
+    function Save(lock as object) as void
+        RegistryUtils.Write(LOCK_KEY, FormatJson(lock))
+    end function
+
+    function IsOn() as boolean
+        return KidLock.Load().pin <> ""
+    end function
+
+    function Hash(pin as string) as string
+        digest = CreateObject("roEVPDigest")
+        digest.Setup("sha256")
+        bytes = CreateObject("roByteArray")
+        bytes.FromAsciiString("playlet-kid-lock:" + pin)
+        return digest.Process(bytes)
+    end function
+
+    function CheckPin(pin as string) as boolean
+        lock = KidLock.Load()
+        return lock.pin <> "" and KidLock.Hash(pin) = lock.pin
+    end function
+
+    function SetPin(pin as string) as void
+        lock = KidLock.Load()
+        lock.pin = KidLock.Hash(pin)
+        KidLock.Save(lock)
+    end function
+
+    function TurnOff() as void
+        RegistryUtils.Delete(LOCK_KEY)
+        RegistryUtils.Delete(TIME_KEY)
+    end function
+
+    ' minutes a day, 0 = no limit
+    function LimitMinutes() as integer
+        lock = KidLock.Load()
+        if lock.pin = ""
+            return 0
+        end if
+        return lock.limit
+    end function
+
+    function SetLimitMinutes(minutes as integer) as void
+        lock = KidLock.Load()
+        lock.limit = minutes
+        KidLock.Save(lock)
+    end function
+
+    ' 4 digits
+    function IsValidPin(pin as string) as boolean
+        return CreateObject("roRegex", "^\d{4}$", "").IsMatch(pin)
+    end function
+
+    ' Settings stays open after the PIN until Playlet restarts (kept on the scene)
+    function IsUnlocked(node as object) as boolean
+        scene = node.getScene()
+        return scene <> invalid and scene.hasField("kidLockUnlocked") and scene.kidLockUnlocked = true
+    end function
+
+    function SetUnlocked(node as object) as void
+        scene = node.getScene()
+        if scene = invalid
+            return
+        end if
+        if not scene.hasField("kidLockUnlocked")
+            scene.addField("kidLockUnlocked", "boolean", false)
+        end if
+        scene.kidLockUnlocked = true
+    end function
+
+    function Today() as string
+        date = CreateObject("roDateTime")
+        date.ToLocalTime()
+        return date.ToISOString().Left(10)
+    end function
+
+    ' -> { day, seconds (watched today), extra (seconds the PIN added today) }
+    function LoadTime() as object
+        saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(TIME_KEY)))
+        today = KidLock.Today()
+        if not IsAssociativeArray(saved) or saved.day <> today
+            return { day: today, seconds: 0, extra: 0 }
+        end if
+        return { day: today, seconds: ValidInt(saved.seconds), extra: ValidInt(saved.extra) }
+    end function
+
+    function AddWatchSeconds(seconds as integer) as void
+        if seconds <= 0 or KidLock.LimitMinutes() = 0
+            return
+        end if
+        time = KidLock.LoadTime()
+        time.seconds += seconds
+        RegistryUtils.Write(TIME_KEY, FormatJson(time))
+    end function
+
+    function AddExtraTime() as void
+        time = KidLock.LoadTime()
+        time.extra += EXTRA_SECONDS
+        RegistryUtils.Write(TIME_KEY, FormatJson(time))
+    end function
+
+    ' true when there is a limit and today's time (plus anything not saved yet) is used up
+    function IsTimeUp(unsavedSeconds as integer) as boolean
+        limit = KidLock.LimitMinutes()
+        if limit <= 0
+            return false
+        end if
+        time = KidLock.LoadTime()
+        return time.seconds + unsavedSeconds >= limit * 60 + time.extra
+    end function
+
+    ' A PIN pad dialog (a keyboard on TVs without one). Read the PIN with KidLock.ReadPin.
+    function ShowPinDialog(node as object, title as string, message as string, buttons as object) as object
+        dialog = CreateObject("roSGNode", "StandardPinPadDialog")
+        if dialog <> invalid
+            pinPad = invalid
+            if dialog.hasField("pinPad")
+                pinPad = dialog.pinPad
+            end if
+            if pinPad <> invalid
+                if pinPad.hasField("secureMode")
+                    pinPad.secureMode = true
+                end if
+                if pinPad.hasField("pinLength")
+                    pinPad.pinLength = 4
+                end if
+            end if
+        else
+            dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+        end if
+        dialog.title = title
+        dialog.message = [message]
+        dialog.buttons = buttons
+        node.getScene().dialog = dialog
+        return dialog
+    end function
+
+    function ReadPin(dialog as object) as string
+        if dialog.hasField("pin")
+            return ValidString(dialog.pin).Trim()
+        end if
+        if dialog.hasField("pinPad") and dialog.pinPad <> invalid
+            return ValidString(dialog.pinPad.pin).Trim()
+        end if
+        if dialog.hasField("text")
+            return ValidString(dialog.text).Trim()
+        end if
+        return ""
+    end function
+
+end namespace

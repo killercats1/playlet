@@ -12,6 +12,8 @@
         <field id="fullscreen" type="boolean" value="true" onChange="Refresh" />
         <!-- the "Caption size" setting: small, medium, large or extra_large -->
         <field id="captionSize" type="string" value="medium" onChange="OnCaptionSizeChange" />
+        <!-- the "Translate captions to" setting: an ISO 639-1 code ("es", "ja", ...), or "" for no translation -->
+        <field id="translateTo" type="string" value="" />
     </interface>
     <children>
         <Timer id="tick" duration="0.2" repeat="true" />

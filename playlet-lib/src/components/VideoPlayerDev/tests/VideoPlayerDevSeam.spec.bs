@@ -1096,7 +1096,7 @@ namespace Tests
                 classified[name] = "node"
             end for
             ' in-flight job handles.
-            for each name in ["videoContentJob", "sponsorBlockSegmentsJob", "markVideoWatchedJob", "likeJob", "subscribeJob", "watchLaterJob", "lyricsJob", "chatJob"]
+            for each name in ["videoContentJob", "sponsorBlockSegmentsJob", "markVideoWatchedJob", "likeJob", "subscribeJob", "watchLaterJob", "lyricsJob", "albumColorJob", "chatJob"]
                 classified[name] = "job"
             end for
             ' STATE AXES — discrete coordinator state; each needs its transitions covered by a seam test.
@@ -1104,7 +1104,7 @@ namespace Tests
                 classified[name] = "axis"
             end for
             ' flags / scratch — one-shot latches and counters with a single consuming path.
-            for each name in ["onCloseCalled", "ignoreNextFinished", "videoPlayedSuccessfully", "firstFrameSeen", "showFullScreenHint", "repauseAfterSeek", "loadingSetSeekMs", "watchTimeMarker", "reportWatchTime", "errorDialogNode", "lastCommitSeq", "lastFinishSeq", "liveAstSeconds", "liveFallbackEdgeMs", "liveFallbackAtSeconds", "liveBadgeHoldActive", "captionsEnabled", "upNextOpen", "likeState", "subscriptionStatusFetched", "waitingForShorts", "watchLaterSaved", "likeStatusFetched", "upNextDialog", "videoChapters", "speedTouched", "isMusicSong", "bestPartMs", "saveToPlaylistFlow", "lyricsScrollRange", "lyricsSynced", "channelSpeeds", "statsVideoSegment", "lyricsSyncedIndex", "chatContinuation", "chatOn", "chatLines"]
+            for each name in ["onCloseCalled", "ignoreNextFinished", "videoPlayedSuccessfully", "firstFrameSeen", "showFullScreenHint", "repauseAfterSeek", "loadingSetSeekMs", "watchTimeMarker", "reportWatchTime", "errorDialogNode", "lastCommitSeq", "lastFinishSeq", "liveAstSeconds", "liveFallbackEdgeMs", "liveFallbackAtSeconds", "liveBadgeHoldActive", "captionsEnabled", "upNextOpen", "likeState", "subscriptionStatusFetched", "waitingForShorts", "watchLaterSaved", "likeStatusFetched", "upNextDialog", "videoChapters", "speedTouched", "isMusicSong", "bestPartMs", "saveToPlaylistFlow", "lyricsScrollRange", "lyricsSynced", "channelSpeeds", "kidLimitOn", "kidUnsavedSeconds", "kidTimeUpDialog", "statsVideoSegment", "lyricsSyncedIndex", "chatContinuation", "chatOn", "chatLines"]
                 classified[name] = "flag"
             end for
             ' NOT coordinator state — node-scope + test-environment entries, pinned EXPLICITLY (no hidden

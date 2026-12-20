@@ -4,6 +4,7 @@ import "pkg:/components/parts/AutoBind/AutoBind.part.bs"
 import "pkg:/components/parts/AutoBind/OnNodeReadyNoOp.bs"
 import "pkg:/source/utils/LoadingScreen.bs"
 import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/Theme.bs"
 
 function Init()
     m.scene = m.top.getScene()
@@ -37,6 +38,9 @@ const HAS_ANNOUNCEMENT = false
 
 function MainSceneContainerChanged()
     AutoBindSceneGraph()
+    ' "Theme" and "Accent colour": the scene's background, then everything already on it
+    Theme.Publish(m.scene, m.top.findNode("Preferences"))
+    Theme.Apply(m.top)
     StartWebServer()
     HideLoadingScreen()
     InitEcpArgs()

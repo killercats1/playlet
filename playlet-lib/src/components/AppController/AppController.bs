@@ -7,6 +7,7 @@ import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
 import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Theme.bs"
 import "pkg:/source/utils/Types.bs"
 
 function Init()
@@ -20,6 +21,7 @@ function OnNodeReady()
 end function
 
 function PushScreen(node as object)
+    Theme.Apply(node)
     m.stack.appendChild(node)
     FocusTopScreen(invalid)
 end function
@@ -65,6 +67,7 @@ function ShowRootScreen(screenName as string) as void
         if screen.hasField("binding_done")
             screen@.BindNode()
         end if
+        Theme.Apply(screen)
     end if
     screen = m.screens[screenName]
     if screen = invalid

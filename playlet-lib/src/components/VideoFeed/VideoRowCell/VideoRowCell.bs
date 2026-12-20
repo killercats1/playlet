@@ -1,6 +1,7 @@
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/MathUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Theme.bs"
 import "pkg:/source/utils/TimeUtils.bs"
 import "pkg:/source/utils/Types.bs"
 import "pkg:/source/utils/Wrapped.bs"
@@ -11,6 +12,8 @@ function Init()
     m.smallestSystemFont = m.top.FindNode("smallestSystemFont")
     m.smallestBoldSystemFont = m.top.FindNode("smallestBoldSystemFont")
     m.progressRect = m.top.FindNode("progressRect")
+    ' the "Accent colour" setting
+    m.progressRect.color = Theme.Accent(m.top, "#FF0000FF")
     m.previewTimer = m.top.FindNode("previewTimer")
     m.previewTimer.ObserveField("fire", FuncName(OnPreviewTick))
     m.previewFrame = 0

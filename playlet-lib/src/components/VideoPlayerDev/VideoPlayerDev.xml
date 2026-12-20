@@ -80,7 +80,7 @@
         <!-- ===================== Music mode (under the HUD) ===================== -->
         <!-- A Spotify song: its album art, title and artist cover the video (full screen only). -->
         <Group id="musicMode" visible="false">
-            <Rectangle width="1280" height="720" color="0x101010FF" />
+            <Rectangle id="musicBackground" width="1280" height="720" color="0x101010FF" />
             <Poster id="musicArt"
                 width="440" height="440"
                 loadWidth="640" loadHeight="640"

@@ -14,11 +14,13 @@ import "pkg:/components/VideoPlayerDev/SponsorBlockController.bs"
 import "pkg:/components/VideoPlayerDev/TransportController.bs"
 import "pkg:/components/VideoPlayerDev/VideoNode.bs"
 import "pkg:/components/VideoQueue/VideoQueueUtils.bs"
+import "pkg:/source/utils/KidLock.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
 import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Theme.bs"
 import "pkg:/source/utils/Types.bs"
 import "pkg:/source/utils/Wrapped.bs"
 
@@ -124,6 +126,8 @@ function Initialize()
     ' the album art screen's lyrics: the job, and how far the text can scroll (px, 0 = no lyrics)
     m.lyricsJob = invalid
     m.lyricsScrollRange = 0
+    ' the album art screen's background colour (from the cover)
+    m.albumColorJob = invalid
     ' timed lyrics ([{ t, line }]) and the line showing now (-1 = before the first line)
     m.lyricsSynced = invalid
     m.lyricsSyncedIndex = -2
@@ -138,6 +142,10 @@ function Initialize()
     m.statsPanel = m.top.findNode("statsPanel")
     m.statsTimer = invalid
     m.statsVideoSegment = invalid
+    ' Kid lock's daily limit: whether there is one, seconds watched not saved yet, and the time-up dialog
+    m.kidLimitOn = KidLock.LimitMinutes() > 0
+    m.kidUnsavedSeconds = 0
+    m.kidTimeUpDialog = invalid
     ' whether Playlet changed the device's playback speed (at normal speed it's left alone otherwise)
     m.speedTouched = false
     ' "Speed per channel": { channelId: speed }, read from the registry the first time it's needed
@@ -239,6 +247,9 @@ function OnNodeReady()
         m.captionsOverlay.jobQueue = m.jobQueue
         if m.preferences <> invalid and IsString(m.preferences["playback.caption_size"])
             m.captionsOverlay.captionSize = m.preferences["playback.caption_size"]
+        end if
+        if m.preferences <> invalid and IsString(m.preferences["playback.captions_translate"]) and m.preferences["playback.captions_translate"] <> "off"
+            m.captionsOverlay.translateTo = m.preferences["playback.captions_translate"]
         end if
         m.captionsOverlay.chrome = m.chrome
         m.captionsOverlay.fullscreen = m.container.fullscreen
@@ -1504,6 +1515,8 @@ function OnVideoState(event as object) as void
         ApplyPlaybackSpeed()
         if not m.firstFrameSeen
             StartStats()
+            ' the "Accent colour" setting on the progress bar
+            Theme.Apply(m.trickPlayBar)
             m.firstFrameSeen = true
             m.transport.OnReady()
             m.spinner.mode = SpinMode.Off
@@ -1645,6 +1658,7 @@ function OnPosition(event as object) as void
     ApplyTransport()
     ' lyrics follow the song even while the controls are hidden
     ScrollLyrics()
+    CountKidTime()
     EnforceTransportFreeze("OnPosition") ' OnPosition only fires while playing, so it catches a transport auto-resumed with no state-change edge.
 
     ' EnforceTransportFreeze can finish playback (FinishEof at the end of content under a transport), which
@@ -2430,10 +2444,31 @@ function ShowLargeMusicArt(content as object) as void
         return
     end if
     art = ValidString(content.spotifyArt)
+    m.musicMode.findNode("musicBackground").color = "#161616FF"
     if art <> ""
         m.musicMode.findNode("musicArt").uri = art
+        ' the background takes the cover's colour
+        if m.albumColorJob <> invalid
+            m.albumColorJob.cancel = true
+        end if
+        m.albumColorJob = JobSystem.CreateCallback(OnAlbumColorJobDone)
+        JobSystem.QueueJob(m.jobQueue, Jobs.AlbumColorJob, { url: art }, m.albumColorJob)
     end if
     LoadLyrics(content)
+end function
+
+function OnAlbumColorJobDone(event as object) as void
+    callback = event.getRoSGNode()
+    JobSystem.UnobserveCallback(callback)
+    if m.albumColorJob = invalid or not callback.isSameNode(m.albumColorJob)
+        return
+    end if
+    m.albumColorJob = invalid
+    info = event.getInfo()
+    if info.success <> true or not m.isMusicSong or m.musicMode = invalid
+        return
+    end if
+    m.musicMode.findNode("musicBackground").color = ValidString(info.data.color)
 end function
 
 ' Lyrics on the album art screen: asked for once the song's YouTube match is known.
@@ -2911,6 +2946,61 @@ function OnAutoplayCountdownClosed(event as object) as void
     ClosePlayer()
 end function
 
+'' Kid lock's daily limit: a second of watching (OnPosition fires every second while playing). Saved every
+' minute; checked every 15 seconds.
+function CountKidTime() as void
+    if not m.kidLimitOn or m.kidTimeUpDialog <> invalid
+        return
+    end if
+    m.kidUnsavedSeconds += 1
+    if m.kidUnsavedSeconds mod 15 <> 0
+        return
+    end if
+    if m.kidUnsavedSeconds >= 60
+        SaveKidTime()
+    end if
+    if KidLock.IsTimeUp(m.kidUnsavedSeconds)
+        SaveKidTime()
+        m.top.control = VideoControl.Pause
+        m.kidTimeUpDialog = KidLock.ShowPinDialog(m.top, Tr(Locale.KidLock.TimeUp), Tr(Locale.KidLock.TimeUpMessage), [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Close)])
+        m.kidTimeUpDialog.observeFieldScoped("buttonSelected", FuncName(OnKidTimeUpPin))
+        m.kidTimeUpDialog.observeFieldScoped("wasClosed", FuncName(OnKidTimeUpClosed))
+    end if
+end function
+
+function SaveKidTime() as void
+    if m.kidUnsavedSeconds > 0
+        KidLock.AddWatchSeconds(m.kidUnsavedSeconds)
+        m.kidUnsavedSeconds = 0
+    end if
+end function
+
+function OnKidTimeUpPin(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.unobserveFieldScoped("wasClosed")
+    m.kidTimeUpDialog = invalid
+    pin = KidLock.ReadPin(dialog)
+    dialog.close = true
+    if event.getData() = 0 and KidLock.CheckPin(pin)
+        KidLock.AddExtraTime()
+        m.top.control = VideoControl.Resume
+        return
+    end if
+    ClosePlayer()
+end function
+
+' Back on the time-up dialog: the video stays stopped
+function OnKidTimeUpClosed(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.unobserveFieldScoped("wasClosed")
+    if m.kidTimeUpDialog <> invalid
+        m.kidTimeUpDialog = invalid
+        ClosePlayer()
+    end if
+end function
+
 function ClosePlayer() as void
     if m.videoQueue <> invalid
         m.videoQueue.closePlayer = true
@@ -2944,6 +3034,7 @@ function OnClose() as void
     RecordWrapped()
     StopChat()
     StopStats()
+    SaveKidTime()
 
     ' A closed player must not react to anything anymore. The onCloseCalled guards already make the handlers
     ' no-ops; unobserving stops the traffic at the source — late device edges from the async stop, a stray

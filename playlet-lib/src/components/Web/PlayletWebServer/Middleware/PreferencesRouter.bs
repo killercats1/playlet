@@ -1,4 +1,5 @@
 import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/KidLock.bs"
 
 namespace Http
 
@@ -24,6 +25,10 @@ namespace Http
             request = context.request
             response = context.response
 
+            if KidLock.IsOn()
+                response.Default(403, "Kid lock is on: turn it off on the TV (Settings, Miscellaneous) to change settings from here.")
+                return true
+            end if
             payload = request.BodyJson()
             if payload = invalid
                 response.Default(400, `Invalid JSON payload`)
@@ -39,6 +44,10 @@ namespace Http
         function ResetPreferences(context as object) as boolean
             response = context.response
 
+            if KidLock.IsOn()
+                response.Default(403, "Kid lock is on: turn it off on the TV (Settings, Miscellaneous) to change settings from here.")
+                return true
+            end if
             m.preferencesNode@.ClearUserPreferences()
             response.Default(204, "OK")
             return true

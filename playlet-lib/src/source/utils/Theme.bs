@@ -1,0 +1,143 @@
+import "pkg:/source/utils/Types.bs"
+
+' "Theme" and "Accent colour" (Settings, Appearance). The app's dark grey panels go pure black with OLED black,
+' and Playlet's red highlights take the accent colour. Applied to screens as they open (Theme.Apply), so a
+' change shows fully after Playlet restarts.
+namespace Theme
+
+    ' the dark grey every panel and screen background uses, and Playlet's red, as "rrggbbaa"
+    const PANEL = "161616ff"
+    const RED_1 = "ff1c30ff"
+    const RED_2 = "ff0000ff"
+
+    ' Reads the settings once and keeps the result on the scene, where every component can read it cheaply.
+    function Publish(scene as object, preferences as object) as object
+        look = { background: "#161616FF", panel: "", accent: "", oled: false }
+        if preferences <> invalid
+            if preferences["appearance.theme"] = "oled"
+                look.oled = true
+                ' true black is the point of this theme, below the broadcast-safe floor (#161616) on purpose
+                ' bs:disable-next-line: LINT3023
+                look.background = "#000000FF"
+                ' bs:disable-next-line: LINT3023
+                look.panel = "#000000FF"
+            end if
+            accents = {
+                blue: "#3EA6FFFF"
+                green: "#2BA640FF"
+                purple: "#9B5CFFFF"
+                orange: "#FF8C1AFF"
+                pink: "#FF4FA3FF"
+            }
+            accent = ValidString(preferences["appearance.accent"])
+            if accents.DoesExist(accent)
+                look.accent = accents[accent]
+            end if
+        end if
+        if not scene.hasField("playletTheme")
+            scene.addField("playletTheme", "assocarray", false)
+        end if
+        scene.playletTheme = look
+        scene.backgroundColor = look.background
+        palette = scene.palette
+        if palette <> invalid
+            colors = palette.colors
+            if look.accent <> ""
+                colors.DialogSecondaryItemColor = look.accent
+            end if
+            if look.oled
+                ' bs:disable-next-line: LINT3023
+                colors.DialogBackgroundColor = "#0A0A0AFF"
+            end if
+            palette.colors = colors
+        end if
+        return look
+    end function
+
+    ' the look Publish saved, or invalid for the default look
+    function Get(node as object) as dynamic
+        scene = node.getScene()
+        if scene = invalid or not scene.hasField("playletTheme")
+            return invalid
+        end if
+        look = scene.playletTheme
+        if not IsAssociativeArray(look) or (look.panel = "" and look.accent = "")
+            return invalid
+        end if
+        return look
+    end function
+
+    ' Recolours a node and everything under it: grey panels, red highlights.
+    function Apply(node as object) as void
+        if node = invalid
+            return
+        end if
+        look = Theme.Get(node)
+        if look = invalid
+            return
+        end if
+        Theme.ApplyTo(node, look, 0)
+    end function
+
+    function ApplyTo(node as object, look as object, depth as integer) as void
+        if depth > 30
+            return
+        end if
+        subtype = node.subtype()
+        if subtype = "Rectangle" or node.isSubtype("Rectangle")
+            color = Theme.Normalize(node.color)
+            if look.panel <> "" and color = PANEL
+                node.color = look.panel
+            else if look.accent <> "" and (color = RED_1 or color = RED_2)
+                node.color = look.accent
+            end if
+        else if node.hasField("blendColor") and look.accent <> ""
+            if Theme.Normalize(node.blendColor) = RED_1
+                node.blendColor = look.accent
+            end if
+        end if
+        if look.accent <> "" and node.hasField("focusBitmapBlendColor")
+            if Theme.Normalize(node.focusBitmapBlendColor) = RED_1
+                node.focusBitmapBlendColor = look.accent
+            end if
+        end if
+        for each child in node.getChildren(-1, 0)
+            Theme.ApplyTo(child, look, depth + 1)
+        end for
+    end function
+
+    ' a colour field's value (a number, or a "#rrggbb[aa]" / "0xrrggbb[aa]" string) as "rrggbbaa"
+    function Normalize(value as dynamic) as string
+        if IsString(value)
+            text = LCase(value)
+            if text.StartsWith("#")
+                text = text.Mid(1)
+            else if text.StartsWith("0x")
+                text = text.Mid(2)
+            end if
+            if text.Len() = 6
+                text += "ff"
+            end if
+            return text
+        end if
+        if not IsInt(value)
+            return ""
+        end if
+        digits = "0123456789abcdef"
+        text = ""
+        for shift = 28 to 0 step -4
+            text += digits.Mid((value >> shift) and &hF, 1)
+        end for
+        return text
+    end function
+
+    ' The accent colour for a component that sets its own red (progress bars): the theme's, or the given default.
+    function Accent(node as object, defaultColor as string) as string
+        look = Theme.Get(node)
+        if look = invalid or look.accent = ""
+            return defaultColor
+        end if
+        return look.accent
+    end function
+
+end namespace

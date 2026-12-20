@@ -177,9 +177,38 @@ function LoadTrack() as void
         return
     end if
 
-    track = PickTrack(tracks)
+    url = ""
+    translateTo = ValidString(m.top.translateTo)
+    if translateTo <> ""
+        url = TranslatedTrackUrl(tracks, translateTo)
+    end if
+    if url = ""
+        url = ValidString(PickTrack(tracks).TrackName)
+    end if
     m.job = JobSystem.CreateCallback(OnCaptionsJobDone)
-    JobSystem.QueueJob(m.top.jobQueue, Jobs.CaptionsJob, { url: ValidString(track.TrackName) }, m.job)
+    JobSystem.QueueJob(m.top.jobQueue, Jobs.CaptionsJob, { url: url }, m.job)
+end function
+
+' "Translate captions to": the video's own track in that language when it has one, otherwise its first track
+' auto-translated by YouTube (the tlang parameter of the caption URL).
+function TranslatedTrackUrl(tracks as object, languageCode as string) as string
+    isoLanguageList = StringUtils.ParseJsonSafe(ReadAsciiFile("libpkg:/config/ISO-639-1-to-ISO-639-2T.json5"))
+    if IsAssociativeArray(isoLanguageList) and isoLanguageList.DoesExist(languageCode)
+        target = ValidString(isoLanguageList[languageCode])
+        for each track in tracks
+            if ValidString(track.Language) = target
+                return ValidString(track.TrackName)
+            end if
+        end for
+    end if
+    url = ValidString(tracks[0].TrackName)
+    if url = ""
+        return ""
+    end if
+    if url.InStr("?") = -1
+        return url + "?tlang=" + languageCode
+    end if
+    return url + "&tlang=" + languageCode
 end function
 
 ' The track in the TV's language if there is one (the list puts human-made tracks before auto-generated
