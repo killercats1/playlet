@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../core/auth.h"
 #include "../core/library.h"
 #include "../core/log.h"
 #include "../core/util.h"
@@ -103,6 +104,8 @@ void PlayerScreen::OpenStream(const yt::Stream& stream)
     {
         error_ = stream.error;
         Log("can't play %s: %s", video_.id.c_str(), error_.c_str());
+        if (!auth::SignedIn() && (error_.find("Sign in") != std::string::npos || error_.find("sign in") != std::string::npos || error_.find("bot") != std::string::npos))
+            error_ += "\n\nSigning in usually fixes this: press OPTIONS on the home screen, then Sign in.";
         return;
     }
     if (video_.title.empty())
@@ -488,7 +491,7 @@ void PlayerScreen::Draw(Canvas& c)
     {
         c.FillRect(0, 0, c.width(), c.height(), 0xC0000000);
         int w = 1100;
-        auto lines = font.Wrap(error_, 30, w - 120, 6);
+        auto lines = font.Wrap(error_, 30, w - 120, 8);
         int h = 240 + (int)lines.size() * 42;
         int x = (c.width() - w) / 2, y = (c.height() - h) / 2;
         c.FillRoundRect(x, y, w, h, 24, theme::Panel);

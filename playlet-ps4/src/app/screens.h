@@ -20,11 +20,19 @@ public:
     void OnShow() override;
 
 private:
+    enum class Kind
+    {
+        Search,
+        History,
+        Subscriptions,
+        Recommended,
+    };
     struct Row
     {
         std::string title;
         std::string query;
         std::string filter;
+        Kind kind = Kind::Search;
         bool history = false;
         std::vector<yt::Video> videos;
         bool loading = false;
@@ -36,9 +44,33 @@ private:
     std::vector<Row> rows_;
     int focusRow_ = 0;
     float scrollY_ = 0;
+    bool signedIn_ = false;
+    uint64_t generation_ = 0; // bumped when the rows are rebuilt; stale loads are dropped
+    void BuildRows();
     void LoadRow(size_t index);
     void RefreshHistoryRow();
     std::vector<size_t> VisibleRows() const;
+};
+
+// Sign in with a code entered on a phone or computer
+class SignInScreen : public Screen, public std::enable_shared_from_this<SignInScreen>
+{
+public:
+    explicit SignInScreen(App* app);
+    void OnButton(Button b) override;
+    void Draw(Canvas& c) override;
+    bool Update(int64_t nowMs) override;
+
+private:
+    void RequestCode();
+    std::string url_, code_, deviceCode_;
+    int interval_ = 5;
+    int64_t expiresAt_ = 0;
+    int64_t nextPoll_ = 0;
+    bool busy_ = false;
+    bool started_ = false;
+    std::string status_;
+    std::string error_;
 };
 
 // Grid of videos: search results or a channel's uploads

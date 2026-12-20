@@ -6,6 +6,7 @@
 #include <mutex>
 #include <set>
 
+#include "auth.h"
 #include "http.h"
 #include "log.h"
 #include "storage.h"
@@ -593,6 +594,11 @@ static Stream RequestStream(const std::string& videoId, bool downgraded, bool re
     };
     if (!session.visitorData.empty())
         headers.emplace_back("X-Goog-Visitor-Id", session.visitorData);
+    // Signed in, YouTube treats the console like its own TV app for that account, which
+    // gets past most "confirm you're not a bot" checks.
+    std::string token = auth::AccessToken();
+    if (!token.empty())
+        headers.emplace_back("Authorization", "Bearer " + token);
 
     HttpResponse res = HttpPostJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false&alt=json", body.dump(), headers);
     storage::WriteFile(storage::PathFor("last_player_response.json"), res.body);
@@ -671,6 +677,196 @@ Stream GetStream(const std::string& videoId)
     if (s.error.empty() && s.muxed.empty() && s.adaptive.empty() && s.hlsUrl.empty())
         s.error = "No playable streams found for this video.";
     return s;
+}
+
+// ---------------------------------------------------------------------------
+// Signed-in TV pages (BrowseEndpoint.bs / NodesParser.bs tileRenderer)
+
+static bool ParseTile(const json::Value& r, Video& v)
+{
+    std::string type = r["contentType"].str();
+    if (type != "TILE_CONTENT_TYPE_VIDEO")
+        return false; // shorts, playlists, channels, promos
+    v.id = r["contentId"].str();
+    if (v.id.empty())
+        return false;
+    const json::Value& meta = r["metadata"]["tileMetadataRenderer"];
+    v.title = Text(meta["title"]);
+    if (v.title.empty())
+        v.title = Text(r["header"]["trackTileHeaderRenderer"]["title"]);
+    const json::Value& lines = meta["lines"];
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        std::string line;
+        for (const auto& item : lines[i]["lineRenderer"]["items"].items())
+        {
+            const json::Value& li = item["lineItemRenderer"];
+            std::string t = Text(li["text"]);
+            if (t.empty())
+                t = li["badge"]["metadataBadgeRenderer"]["label"].str();
+            if (t.empty() || t == "\xE2\x80\xA2" || t == " \xE2\x80\xA2 ")
+                continue;
+            JoinMeta(line, t);
+        }
+        if (i == 0)
+            v.author = line;
+        else
+            JoinMeta(v.meta, line);
+    }
+    for (const auto& overlay : r["header"]["tileHeaderRenderer"]["thumbnailOverlays"].items())
+    {
+        const json::Value& ts = overlay["thumbnailOverlayTimeStatusRenderer"];
+        if (ts.isNull())
+            continue;
+        std::string style = ts["style"].str();
+        if (style == "SHORTS")
+            return false;
+        if (style == "LIVE")
+            v.live = true;
+        else if (style != "UPCOMING")
+            v.duration = Text(ts["text"]);
+    }
+    for (const auto& item : r["onLongPressCommand"]["showMenuCommand"]["menu"]["menuRenderer"]["items"].items())
+    {
+        std::string id = item["menuNavigationItemRenderer"]["navigationEndpoint"]["browseEndpoint"]["browseId"].str();
+        if (util::StartsWith(id, "UC"))
+        {
+            v.channelId = id;
+            break;
+        }
+    }
+    return true;
+}
+
+static std::string ShelfTitle(const json::Value& shelf)
+{
+    const json::Value& header = shelf["headerRenderer"]["shelfHeaderRenderer"];
+    std::string title = Text(header["title"]);
+    if (title.empty())
+        title = Text(header["avatarLockup"]["avatarLockupRenderer"]["title"]);
+    if (title.empty())
+        title = Text(shelf["title"]);
+    return title;
+}
+
+static void CollectTv(const json::Value& node, std::vector<Shelf>& shelves, int depth = 0)
+{
+    if (depth > 60)
+        return;
+    if (node.isObject())
+    {
+        for (const auto& kv : node.members())
+        {
+            const std::string& key = kv.first;
+            if (key == "shelfRenderer")
+            {
+                // big paid-content carousels at the top of the home page
+                if (!kv.second["headerRenderer"]["heroCarouselHeaderRenderer"].isNull())
+                    continue;
+                Shelf shelf;
+                shelf.title = ShelfTitle(kv.second);
+                shelves.push_back(shelf);
+                CollectTv(kv.second["content"], shelves, depth + 1);
+                continue;
+            }
+            Video v;
+            bool parsed = false;
+            if (key == "tileRenderer")
+                parsed = ParseTile(kv.second, v);
+            else if (key == "videoRenderer" || key == "gridVideoRenderer" || key == "compactVideoRenderer")
+                parsed = ParseVideoRenderer(kv.second, v);
+            else if (key == "lockupViewModel")
+                parsed = ParseLockup(kv.second, v);
+            else
+            {
+                CollectTv(kv.second, shelves, depth + 1);
+                continue;
+            }
+            if (parsed)
+            {
+                if (shelves.empty())
+                    shelves.push_back(Shelf());
+                shelves.back().videos.push_back(v);
+            }
+        }
+    }
+    else if (node.isArray())
+    {
+        for (const auto& item : node.items())
+            CollectTv(item, shelves, depth + 1);
+    }
+}
+
+static bool CallTvBrowse(const std::string& browseId, json::Value& root, std::string& error)
+{
+    std::string token = auth::AccessToken();
+    if (token.empty())
+    {
+        error = auth::SignedIn() ? "Couldn't refresh your sign-in. Try again in a moment." : "Sign in to see this.";
+        return false;
+    }
+    Session session = GetSession();
+    json::Value body = json::Value::Object();
+    body.set("context", TvContext(session, false));
+    body.set("browseId", browseId);
+    std::vector<std::pair<std::string, std::string>> headers = {
+        {"Accept", "*/*"},
+        {"Accept-Language", "en"},
+        {"User-Agent", kTvUserAgent},
+        {"X-YouTube-Client-Name", kTvClientName},
+        {"X-YouTube-Client-Version", kTvClientVersion},
+        {"Origin", "https://www.youtube.com"},
+        {"Referer", "https://www.youtube.com/tv"},
+        {"Authorization", "Bearer " + token},
+    };
+    if (!session.visitorData.empty())
+        headers.emplace_back("X-Goog-Visitor-Id", session.visitorData);
+    HttpResponse res = HttpPostJson("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", body.dump(), headers);
+    if (!res.ok() || !json::Parse(res.body, root))
+    {
+        error = "Couldn't reach YouTube (" + (res.error.empty() ? std::to_string(res.status) : res.error) + ")";
+        Log("browse %s failed: %d %s", browseId.c_str(), res.status, res.body.substr(0, 200).c_str());
+        return false;
+    }
+    return true;
+}
+
+std::vector<Shelf> Recommended(std::string& error)
+{
+    std::vector<Shelf> shelves;
+    json::Value root;
+    if (!CallTvBrowse("FEwhat_to_watch", root, error))
+        return shelves;
+    std::vector<Shelf> all;
+    CollectTv(root, all);
+    for (auto& s : all)
+    {
+        Dedupe(s.videos);
+        if (!s.videos.empty())
+            shelves.push_back(std::move(s));
+    }
+    Log("recommended: %d shelves", (int)shelves.size());
+    if (shelves.empty())
+        error = "YouTube didn't send any recommendations.";
+    return shelves;
+}
+
+Page Subscriptions()
+{
+    Page page;
+    json::Value root;
+    if (!CallTvBrowse("FEsubscriptions", root, page.error))
+        return page;
+    std::vector<Shelf> all;
+    CollectTv(root, all);
+    for (auto& s : all)
+        for (auto& v : s.videos)
+            page.videos.push_back(std::move(v));
+    Dedupe(page.videos);
+    Log("subscriptions: %d videos", (int)page.videos.size());
+    if (page.videos.empty())
+        page.error = "No videos from your subscriptions yet.";
+    return page;
 }
 
 Votes GetVotes(const std::string& videoId)

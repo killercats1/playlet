@@ -1,3 +1,4 @@
+#include "../core/auth.h"
 #include "../core/library.h"
 #include "../core/storage.h"
 #include "screens.h"
@@ -36,6 +37,29 @@ sponsorblock::Mode NextMode(sponsorblock::Mode m, int dir)
 
 SettingsScreen::SettingsScreen(App* app) : Screen(app)
 {
+    items_.push_back({"YouTube account", "", nullptr, nullptr});
+    items_.push_back({"", "Sign in (subscriptions, recommendations, fewer playback blocks)",
+                      [] {
+                          if (!auth::SignedIn())
+                              return std::string("Not signed in \xE2\x80\x94 press \xC3\x97");
+                          std::string name = auth::AccountName();
+                          return name.empty() ? std::string("Signed in") : "Signed in as " + name;
+                      },
+                      [app](int dir) {
+                          if (dir != 0)
+                              return;
+                          if (!auth::SignedIn())
+                          {
+                              app->Push(std::make_shared<SignInScreen>(app));
+                              return;
+                          }
+                          app->ShowMenu("Sign out of YouTube on this console?", {{"Sign out", [app] {
+                                                                                      auth::SignOut();
+                                                                                      app->Toast("Signed out");
+                                                                                  }},
+                                                                                 {"Cancel", nullptr}});
+                      }});
+
     items_.push_back({"Playback", "", nullptr, nullptr});
     items_.push_back({"", "Video quality",
                       [] {

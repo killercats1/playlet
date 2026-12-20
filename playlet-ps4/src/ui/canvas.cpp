@@ -558,6 +558,26 @@ int Font::Draw(Canvas& c, const std::string& input, int x, int baseline, int siz
 std::vector<std::string> Font::Wrap(const std::string& text, int size, int maxWidth, int maxLines)
 {
     std::vector<std::string> lines;
+    size_t newline = text.find('\n');
+    if (newline != std::string::npos)
+    {
+        // wrap each paragraph separately; an empty paragraph is a blank line
+        size_t start = 0;
+        while (start <= text.size() && (int)lines.size() < maxLines)
+        {
+            size_t end = text.find('\n', start);
+            if (end == std::string::npos)
+                end = text.size();
+            std::string para = text.substr(start, end - start);
+            if (para.empty())
+                lines.push_back("");
+            else
+                for (auto& l : Wrap(para, size, maxWidth, maxLines - (int)lines.size()))
+                    lines.push_back(l);
+            start = end + 1;
+        }
+        return lines;
+    }
     std::string current;
     size_t i = 0;
     while (i <= text.size())

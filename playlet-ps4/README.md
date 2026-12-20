@@ -1,8 +1,8 @@
 # Playlet for PS4 (homebrew)
 
 A YouTube client for jailbroken PS4 consoles, written from scratch in C++. It is built
-on the same ideas as the Roku app: no sign-in, our own SponsorBlock handling, and
-dislike counts. It is an independent project and is not affiliated with YouTube or Google.
+on the same ideas as the Roku app: optional sign-in, our own SponsorBlock handling,
+and dislike counts. It is an independent project and is not affiliated with YouTube or Google.
 
 ## Features
 
@@ -36,6 +36,20 @@ dislike counts. It is an independent project and is not affiliated with YouTube 
    file.
 3. Start **Playlet** from the home screen.
 
+## Signing in
+
+Some videos only play for a signed-in account, and signing in also adds *Subscriptions*
+and *Recommended for you* rows to the home screen.
+
+1. Press **OPTIONS** on the home screen and choose **Sign in** under *YouTube account*.
+2. On a phone or computer, open `google.com/device`, sign in to Google there and type the
+   code the console shows. You never type a password on the console.
+3. The console notices within a few seconds and goes back to the home screen.
+
+To sign out, choose the same item again. The sign-in is kept in
+`/data/playlet-ps4/auth.json`; deleting that file also signs you out. You can remove the
+console's access at any time from your Google account's security page.
+
 ## When something goes wrong
 
 The app writes a log to `/data/playlet-ps4/log.txt`. Fetch it with the FTP payload (for
@@ -49,8 +63,9 @@ different kind of memory.
 ## Notes
 
 - HTTPS certificate checks are turned off, because the console's certificate list is old.
-  The app sends no passwords or account tokens.
-- There is no sign-in, so there are no subscriptions or personal recommendations yet.
+  Without sign-in the app sends nothing private. When you are signed in, the account
+  token is sent to YouTube on every request, so someone who controls your network could
+  in principle read it. Only sign in on a network you trust.
 
 ## Building
 

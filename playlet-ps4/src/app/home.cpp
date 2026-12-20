@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "../core/auth.h"
 #include "../core/library.h"
 #include "../core/log.h"
 #include "screens.h"
@@ -25,9 +26,31 @@ float Approach(float current, float target)
 
 HomeScreen::HomeScreen(App* app) : Screen(app)
 {
+    BuildRows();
+}
+
+void HomeScreen::BuildRows()
+{
+    generation_++;
+    rows_.clear();
+    focusRow_ = 0;
+    scrollY_ = 0;
+    signedIn_ = auth::SignedIn();
+    if (signedIn_)
+    {
+        Row subs;
+        subs.title = "Subscriptions";
+        subs.kind = Kind::Subscriptions;
+        rows_.push_back(subs);
+        Row rec;
+        rec.title = "Recommended for you";
+        rec.kind = Kind::Recommended;
+        rows_.push_back(rec);
+    }
     Row history;
     history.title = "Continue watching";
     history.history = true;
+    history.kind = Kind::History;
     rows_.push_back(history);
     struct Category
     {
@@ -72,6 +95,8 @@ void HomeScreen::RefreshHistoryRow()
 
 void HomeScreen::OnShow()
 {
+    if (auth::SignedIn() != signedIn_)
+        BuildRows(); // signed in or out in Settings
     RefreshHistoryRow();
     // the history row disappears when empty; keep focus on a real row
     auto visible = VisibleRows();
@@ -100,19 +125,35 @@ void HomeScreen::LoadRow(size_t index)
     row.error.clear();
     std::weak_ptr<HomeScreen> weak = shared_from_this();
     std::string query = row.query, filter = row.filter;
-    tasks::Run([weak, index, query, filter] {
-        yt::Page page = yt::Search(query, filter);
-        tasks::Post([weak, index, page] {
+    Kind kind = row.kind;
+    uint64_t generation = generation_;
+    tasks::Run([weak, index, query, filter, kind, generation] {
+        yt::Page page;
+        if (kind == Kind::Subscriptions)
+            page = yt::Subscriptions();
+        else if (kind == Kind::Recommended)
+        {
+            // the TV home page comes as several shelves; show them as one row
+            std::vector<yt::Shelf> shelves = yt::Recommended(page.error);
+            for (const auto& shelf : shelves)
+                for (const auto& v : shelf.videos)
+                    page.videos.push_back(v);
+            if (!page.videos.empty())
+                page.error.clear();
+        }
+        else
+            page = yt::Search(query, filter);
+        tasks::Post([weak, index, page, generation] {
             auto self = weak.lock();
-            if (!self)
+            if (!self || self->generation_ != generation || index >= self->rows_.size())
                 return;
             Row& r = self->rows_[index];
             r.loading = false;
             r.loaded = page.error.empty();
             r.error = page.error;
             r.videos = page.videos;
-            if (r.videos.size() > 40)
-                r.videos.resize(40);
+            if (r.videos.size() > 60)
+                r.videos.resize(60);
         });
     });
 }

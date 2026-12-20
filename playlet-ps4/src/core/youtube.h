@@ -64,6 +64,13 @@ struct Votes
     int64_t dislikes = -1;
 };
 
+// A titled row of videos from YouTube's TV pages (home recommendations, subscriptions)
+struct Shelf
+{
+    std::string title;
+    std::vector<Video> videos;
+};
+
 // Search filters (protobuf "sp" values)
 extern const char* kFilterPopularThisWeek; // videos uploaded this week, by view count
 extern const char* kFilterLive;            // live now
@@ -73,6 +80,10 @@ Page SearchMore(const std::string& continuation);
 Page Related(const std::string& videoId);
 Page ChannelVideos(const std::string& channelId);
 Stream GetStream(const std::string& videoId);
+
+// Need a signed-in account (see auth.h)
+std::vector<Shelf> Recommended(std::string& error); // the account's TV home page
+Page Subscriptions();                               // newest videos from subscribed channels
 Votes GetVotes(const std::string& videoId); // Return YouTube Dislike (community estimate)
 std::string ThumbnailUrl(const std::string& videoId);
 

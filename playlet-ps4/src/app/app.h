@@ -9,7 +9,7 @@
 #include "../ui/canvas.h"
 #include "platform.h"
 
-#define PLAYLET_PS4_VERSION "0.1.0"
+#define PLAYLET_PS4_VERSION "0.2.0"
 
 namespace theme
 {
