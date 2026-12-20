@@ -5,6 +5,7 @@ import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/components/Services/FeedFilters/FeedFilters.bs"
 import "pkg:/components/Services/Innertube/Constants.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
 import "pkg:/components/VideoFeed/SaveToPlaylistFlow.bs"
 import "pkg:/components/VideoPlayer/Lounge.bs"
 import "pkg:/components/VideoPlayerDev/ErrorDialogController.bs"
@@ -724,6 +725,11 @@ end function
 
 ' target: 1 like, 2 dislike. Pressing the active one again clears the rating.
 function Rate(target as integer) as void
+    ' Like on a Spotify song: Spotify's Liked Songs
+    if target = 1 and SpotifySongId() <> ""
+        RateSpotify()
+        return
+    end if
     profile = CurrentProfile()
     content = m.top.content
     if profile = invalid or profile.type <> "youtube" or content = invalid or StringUtils.IsNullOrEmpty(content.videoId)
@@ -764,6 +770,77 @@ function OnLikeJobDone(event as object) as void
         LogWarn("Rating the video failed:", info.error)
         m.likeState = callback.previousLikeState
         m.buttonRow.likeState = m.likeState
+    end if
+end function
+
+'' The playing Spotify song's id ("sp_..."), when Spotify is connected; "" otherwise.
+function SpotifySongId() as string
+    content = m.top.content
+    if content = invalid or not content.hasField("spotifyId") or not Spotify.IsConnected()
+        return ""
+    end if
+    return ValidString(content.spotifyId)
+end function
+
+function RateSpotify() as void
+    like = m.likeState <> 1
+    action = "unlike"
+    newState = 0
+    if like
+        action = "like"
+        newState = 1
+    end if
+    if m.likeJob <> invalid
+        m.likeJob.cancel = true
+    end if
+    m.likeJob = JobSystem.CreateCallback(OnSpotifyLikeJobDone)
+    m.likeJob.addFields({ previousLikeState: m.likeState })
+    JobSystem.QueueJob(m.jobQueue, Jobs.SpotifyLikeJob, { videoId: SpotifySongId(), action: action }, m.likeJob)
+    m.likeState = newState
+    m.buttonRow.likeState = newState
+end function
+
+function OnSpotifyLikeJobDone(event as object) as void
+    callback = event.getRoSGNode()
+    JobSystem.UnobserveCallback(callback)
+    if m.likeJob = invalid or not m.likeJob.isSameNode(callback) or m.onCloseCalled = true
+        return
+    end if
+    m.likeJob = invalid
+    info = event.getInfo()
+    if info.cancel = true
+        return
+    end if
+    if not info.success
+        LogWarn("Spotify like failed:", info.error)
+        m.likeState = callback.previousLikeState
+        m.buttonRow.likeState = m.likeState
+        if ValidString(info.error) = "scope"
+            m.buttonRow.statusText = Tr(Locale.Spotify.LikeNeedsSignIn)
+        else
+            m.buttonRow.statusText = Tr(Locale.Spotify.LikeFailed)
+        end if
+        return
+    end if
+    if info.data.liked = true
+        m.buttonRow.statusText = Tr(Locale.Spotify.Liked)
+    else
+        m.buttonRow.statusText = Tr(Locale.Spotify.Unliked)
+    end if
+end function
+
+function OnSpotifyLikeStatusDone(event as object) as void
+    JobSystem.UnobserveCallback(event.getRoSGNode())
+    if m.onCloseCalled = true
+        return
+    end if
+    info = event.getInfo()
+    if not info.success or m.likeJob <> invalid or m.likeState <> 0
+        return
+    end if
+    if info.data.liked = true
+        m.likeState = 1
+        m.buttonRow.likeState = 1
     end if
 end function
 
@@ -823,6 +900,12 @@ end function
 
 function FetchLikeStatusOnce() as void
     if m.likeStatusFetched
+        return
+    end if
+    spotifyId = SpotifySongId()
+    if spotifyId <> ""
+        m.likeStatusFetched = true
+        JobSystem.QueueJob(m.jobQueue, Jobs.SpotifyLikeJob, { videoId: spotifyId, action: "check" }, JobSystem.CreateCallback(OnSpotifyLikeStatusDone))
         return
     end if
     profile = CurrentProfile()

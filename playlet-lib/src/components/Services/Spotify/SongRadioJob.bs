@@ -1,0 +1,20 @@
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+import "pkg:/source/utils/Types.bs"
+
+' "Start mix" on a Spotify song: its YouTube match, whose YouTube mix (radio) then plays after it.
+' input: { videoId ("sp_..."), title, author, lengthSeconds }. success data: { youTubeId }.
+@job("SongRadioJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    hints = { title: ValidString(input.title), author: ValidString(input.author), lengthSeconds: ValidInt(input.lengthSeconds) }
+    youTubeId = Spotify.ResolveVideoId(ValidString(input.videoId), hints, JobGetCancellation())
+    if JobIsCancelled()
+        JobCancel()
+        return
+    end if
+    if youTubeId = "" or Spotify.IsTrackVideoId(youTubeId)
+        JobError("Couldn't find this song on YouTube")
+        return
+    end if
+    JobSuccessData({ youTubeId: youTubeId })
+end function

@@ -14,6 +14,7 @@ function Init()
     m.webAppButton = m.top.findNode("WebAppButton")
     m.linkWithWifiButton = m.top.findNode("LinkWithWiFiButton")
     m.linkWithTvButton = m.top.findNode("LinkWithTvButton")
+    m.partyButton = m.top.findNode("PartyButton")
 
     m.webAppPanel = m.top.findNode("WebAppPanel")
     m.linkWithWifiPanel = m.top.findNode("LinkWithWiFiPanel")
@@ -43,6 +44,8 @@ function OnNodeReady()
     SetNavigation(m.webAppButton, RemoteKeys.Down, m.linkWithWifiButton)
     SetNavigation(m.linkWithWifiButton, RemoteKeys.Down, m.linkWithTvButton)
     SetNavigation(m.linkWithTvButton, RemoteKeys.Up, m.linkWithWifiButton)
+    SetNavigation(m.linkWithTvButton, RemoteKeys.Down, m.partyButton)
+    SetNavigation(m.partyButton, RemoteKeys.Up, m.linkWithTvButton)
     SetNavigation(m.linkWithWifiButton, RemoteKeys.Up, m.webAppButton)
 
     SetNavigation(invalid, RemoteKeys.Back, m.navBar)
@@ -67,6 +70,7 @@ function OnNodeReady()
     m.webAppButton.observeField("contentWidth", FuncName(OnButtonSizeChange))
     m.linkWithWifiButton.observeField("contentWidth", FuncName(OnButtonSizeChange))
     m.linkWithTvButton.observeField("contentWidth", FuncName(OnButtonSizeChange))
+    m.partyButton.observeField("contentWidth", FuncName(OnButtonSizeChange))
     OnButtonSizeChange()
 end function
 
@@ -94,13 +98,15 @@ function OnButtonSizeChange()
     width1 = m.webAppButton.contentWidth
     width2 = m.linkWithWifiButton.contentWidth
     width3 = m.linkWithTvButton.contentWidth
+    width4 = m.partyButton.contentWidth
 
-    width = MathUtils.Max(width1, MathUtils.Max(width2, width3))
+    width = MathUtils.Max(MathUtils.Max(width1, width4), MathUtils.Max(width2, width3))
     width = MathUtils.Max(width, 380)
 
     m.webAppButton.minWidth = width
     m.linkWithWifiButton.minWidth = width
     m.linkWithTvButton.minWidth = width
+    m.partyButton.minWidth = width
 end function
 
 function OnKeyEvent(key as string, press as boolean) as boolean
@@ -113,7 +119,14 @@ function OnKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function ShowTab(button as object)
-    if button.isSameNode(m.webAppButton)
+    ' the Web App and the Party queue share the QR code panel
+    if button.isSameNode(m.webAppButton) or button.isSameNode(m.partyButton)
+        url = m.top.url
+        if button.isSameNode(m.partyButton) and url <> ""
+            url += "/party"
+        end if
+        m.webAppUrlLabel.text = url
+        m.webAppQrCodePoster.text = url
         m.webAppPanel.visible = true
         m.linkWithWifiPanel.visible = false
         m.linkWithTvPanel.visible = false

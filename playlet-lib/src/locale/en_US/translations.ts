@@ -2072,5 +2072,37 @@
         <source>Today watch time is used up. Enter the PIN for 30 more minutes.</source>
         <translation>Today watch time is used up. Enter the PIN for 30 more minutes.</translation>
     </message>
+    <message>
+        <source>Added to your Spotify Liked Songs</source>
+        <translation>Added to your Spotify Liked Songs</translation>
+    </message>
+    <message>
+        <source>Removed from your Spotify Liked Songs</source>
+        <translation>Removed from your Spotify Liked Songs</translation>
+    </message>
+    <message>
+        <source>Spotify did not save it. Try again.</source>
+        <translation>Spotify did not save it. Try again.</translation>
+    </message>
+    <message>
+        <source>To like songs, sign in to Spotify again: Settings, Spotify, Sign in again</source>
+        <translation>To like songs, sign in to Spotify again: Settings, Spotify, Sign in again</translation>
+    </message>
+    <message>
+        <source>Party queue</source>
+        <translation>Party queue</translation>
+    </message>
+    <message>
+        <source>Friends add songs and videos from their phones</source>
+        <translation>Friends add songs and videos from their phones</translation>
+    </message>
+    <message>
+        <source>Someone added a video to the queue</source>
+        <translation>Someone added a video to the queue</translation>
+    </message>
+    <message>
+        <source>%1 added to the queue</source>
+        <translation>%1 added to the queue</translation>
+    </message>
 </context>
 </TS>

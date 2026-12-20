@@ -66,7 +66,7 @@ function ExecuteJob() as void
             art = ValidString(info.image)
         end if
         ' the song's own name and artist (lyrics look them up), kept apart from the YouTube video's
-        contentNode.addFields({ spotifyArt: art, spotifyTitle: ValidString(contentNode.title), spotifyArtist: ValidString(contentNode._author), spotifyLengthSeconds: ValidInt(contentNode.lengthSeconds) })
+        contentNode.addFields({ spotifyArt: art, spotifyId: spotifyVideoId, spotifyTitle: ValidString(contentNode.title), spotifyArtist: ValidString(contentNode._author), spotifyLengthSeconds: ValidInt(contentNode.lengthSeconds) })
         contentNode.videoId = youTubeId
     end if
 

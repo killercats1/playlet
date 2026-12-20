@@ -1,0 +1,42 @@
+import "pkg:/components/Services/Spotify/SpotifyService.bs"
+import "pkg:/source/utils/Types.bs"
+
+' The player's Like button on a Spotify song: Spotify's Liked Songs.
+' input: { videoId ("sp_..."), action: "check" | "like" | "unlike" }. success data: { liked }.
+' Fails with "scope" when the Spotify sign-in is older than the permission to change Liked Songs.
+@job("SpotifyLikeJob")
+function ExecuteJob() as void
+    input = JobGetInput()
+    trackId = Spotify.TrackIdOf(input.videoId)
+    if trackId = ""
+        JobError("Not a Spotify song")
+        return
+    end if
+    action = ValidString(input.action)
+    if action = "check"
+        ' the answer is a list ([true]), which ApiGet doesn't take: asked directly
+        token = Spotify.GetAccessToken()
+        if token = ""
+            JobError("Not connected to Spotify")
+            return
+        end if
+        response = Spotify.ApiRequest("/me/tracks/contains?ids=" + trackId, token)
+        json = response.Json()
+        if not response.IsSuccess() or not IsArray(json) or json.Count() = 0
+            JobError("Couldn't check Liked Songs")
+            return
+        end if
+        JobSuccessData({ liked: json[0] = true })
+        return
+    end if
+    method = "PUT"
+    if action = "unlike"
+        method = "DELETE"
+    end if
+    result = Spotify.ApiSend(method, "/me/tracks?ids=" + trackId)
+    if not result.ok
+        JobError(result.error)
+        return
+    end if
+    JobSuccessData({ liked: action = "like" })
+end function

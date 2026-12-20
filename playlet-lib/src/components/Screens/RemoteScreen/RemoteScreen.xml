@@ -49,6 +49,11 @@
                         displayText="Link with TV code"
                         description="Cast from the YouTube app to Playlet"
                         maxWidth="540" />
+                    <SettingCategory
+                        id="PartyButton"
+                        displayText="Party queue"
+                        description="Friends add songs and videos from their phones"
+                        maxWidth="540" />
                 </LayoutGroup>
 
                 <Group>

@@ -1,0 +1,134 @@
+import "pkg:/components/Services/Invidious/InvidiousService.bs"
+import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
+import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/Locale.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+namespace Http
+
+    ' Party queue: /party is a page anyone on the Wi-Fi opens (the Remote screen shows its QR code) to search
+    ' and add songs and videos to the TV's queue, with their name shown on the TV.
+    class PartyRouter extends HttpRouter
+
+        function new(server as object)
+            super()
+
+            m.videoQueueNode = server.sceneNodes.videoQueue
+            m.invidiousService = new Invidious.InvidiousService(server.sceneNodes.invidious)
+        end function
+
+        @get("/party")
+        function GetPage(context as object) as boolean
+            html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Party queue</title><style>
+body{font-family:system-ui,sans-serif;background:#121212;color:#eee;margin:0 auto;max-width:640px;padding:16px;line-height:1.4}
+h1{font-size:24px;margin:8px 0}h2{font-size:19px;margin:22px 0 8px}
+input{width:100%;box-sizing:border-box;font-size:17px;padding:10px;margin:4px 0 10px;border-radius:8px;border:1px solid #555;background:#1e1e1e;color:#fff}
+button{font-size:15px;padding:8px 14px;border:0;border-radius:18px;background:#e53935;color:#fff;font-weight:600}
+.row{display:flex;align-items:center;gap:10px;margin:6px 0;background:#1c1c1c;border-radius:8px;padding:6px}
+.row img{width:96px;height:54px;object-fit:cover;border-radius:4px;flex:none}.row .t{flex:1;min-width:0}
+.row .a{color:#999;font-size:14px}.now{outline:2px solid #e53935}.muted{color:#999}#status{min-height:1.4em;color:#9ccc65}
+</style></head><body>
+<h1>Party queue</h1>
+<p class="muted">Add songs and videos to what's playing on the TV.</p>
+<label>Your name<input id="name" maxlength="20" placeholder="So the TV can say who added it"></label>
+<form id="form"><label>Search<input id="q" type="search" placeholder="Song, artist or video" autocomplete="off"></label></form>
+<p id="status"></p>
+<div id="results"></div>
+<h2>Up next on the TV</h2>
+<div id="queue"></div>
+<script>
+const $=function(id){return document.getElementById(id)};
+function status(t){$('status').textContent=t}
+try{$('name').value=localStorage.getItem('partyName')||''}catch(e){}
+$('name').addEventListener('change',function(){try{localStorage.setItem('partyName',$('name').value)}catch(e){}});
+function thumb(item){if(item.videoId&&item.videoId.indexOf('sp_')!==0)return 'https://i.ytimg.com/vi/'+item.videoId+'/mqdefault.jpg';return (item.thumbnail&&item.thumbnail.indexOf('http')===0)?item.thumbnail:''}
+function row(item,extra){
+ const d=document.createElement('div');d.className='row';
+ const img=document.createElement('img');img.alt='';img.src=thumb(item);d.appendChild(img);
+ const t=document.createElement('div');t.className='t';
+ const title=document.createElement('div');title.textContent=item.title||item.videoId;t.appendChild(title);
+ const a=document.createElement('div');a.className='a';a.textContent=(item.author||'')+(item.lengthText?' · '+item.lengthText:'');t.appendChild(a);
+ d.appendChild(t);if(extra)d.appendChild(extra);return d}
+async function search(q){
+ status('Searching...');$('results').innerHTML='';
+ try{
+  const r=await fetch('/playlet-invidious-backend/api/v1/search?type=video&q='+encodeURIComponent(q));
+  const data=await r.json();const items=(data.items||[]).filter(function(i){return i.type==='video'&&i.videoId}).slice(0,15);
+  status(items.length?'':'Nothing found.');
+  for(const item of items){
+   const b=document.createElement('button');b.textContent='Add';
+   b.onclick=async function(){b.disabled=true;try{
+     const r=await fetch('/api/party/add',{method:'POST',headers:{'Content-Type':'application/json','X-Playlet':'1'},body:JSON.stringify({item:item,name:$('name').value.trim()})});
+     if(!r.ok)throw new Error(await r.text());b.textContent='Added';status('Added: '+item.title);loadQueue()}catch(e){b.disabled=false;status('Could not add: '+e.message)}};
+   $('results').appendChild(row(item,b))}
+ }catch(e){status('Search failed: '+e.message)}}
+$('form').addEventListener('submit',function(e){e.preventDefault();const q=$('q').value.trim();if(q)search(q)});
+async function loadQueue(){
+ try{const r=await fetch('/api/queue');const data=await r.json();const q=$('queue');q.innerHTML='';
+  const items=data.items||[];const start=Math.max(0,data.index);
+  if(items.length===0||start>=items.length){q.innerHTML='<p class="muted">Nothing queued yet.</p>';return}
+  for(let i=start;i<items.length&&i<start+25;i++){const d=row(items[i]);if(i===data.index)d.className+=' now';q.appendChild(d)}
+ }catch(e){}}
+loadQueue();setInterval(loadQueue,8000);
+</script></body></html>`
+            context.response.SetBodyDataString(html)
+            context.response.ContentType("text/html; charset=utf-8")
+            context.response.http_code = 200
+            return true
+        end function
+
+        ' { item: (a search result), name } -> the video joins the end of the queue; the TV says who added it.
+        @post("/api/party/add")
+        function Add(context as object) as boolean
+            response = context.response
+            payload = context.request.BodyJson()
+            if not IsAssociativeArray(payload) or not IsAssociativeArray(payload.item)
+                response.Default(400, "Missing item")
+                return true
+            end if
+            item = payload.item
+            videoId = ValidString(item.videoId)
+            if item.type <> "video" or not CreateObject("roRegex", "^[A-Za-z0-9_-]{11}$", "").IsMatch(videoId)
+                response.Default(400, "Not a video")
+                return true
+            end if
+            contentNode = InvidiousContent.ToRowCellContentNode(item, m.invidiousService.GetInstance())
+            if contentNode = invalid
+                response.Default(400, "Not a video")
+                return true
+            end if
+            m.videoQueueNode.addToQueue = [contentNode]
+
+            name = ValidString(payload.name).Trim()
+            if name.Len() > 20
+                name = name.Left(20)
+            end if
+            m.ShowAddedCard(name, contentNode)
+            response.Default(204, "OK")
+            return true
+        end function
+
+        function ShowAddedCard(name as string, contentNode as object) as void
+            notifications = m.videoQueueNode.notifications
+            if notifications = invalid
+                return
+            end if
+            notification = notifications.findNode("PartyNotification")
+            if notification = invalid
+                notification = notifications.createChild("VideoQueueNotification")
+                notification.id = "PartyNotification"
+            end if
+            heading = Tr(Locale.PartyQueue.Added)
+            if name <> ""
+                heading = Tr(Locale.PartyQueue.AddedBy).Replace("%1", name)
+            end if
+            notification.heading = heading
+            notification.hintVisible = false
+            notification.content = contentNode
+            notification.show = true
+        end function
+
+    end class
+
+end namespace

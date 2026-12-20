@@ -371,6 +371,10 @@ namespace Locale
         SignInAgain = "Sign in again"
         PlayingFromYouTube = "From your Spotify, playing from YouTube"
         NotOnYouTube = "Not on YouTube, skipped"
+        Liked = "Added to your Spotify Liked Songs"
+        Unliked = "Removed from your Spotify Liked Songs"
+        LikeFailed = "Spotify did not save it. Try again."
+        LikeNeedsSignIn = "To like songs, sign in to Spotify again: Settings, Spotify, Sign in again"
     end enum
 
     @locale
@@ -675,5 +679,13 @@ namespace Locale
         TurnedOn = "Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here."
         TimeUp = "Time is up for today"
         TimeUpMessage = "Today watch time is used up. Enter the PIN for 30 more minutes."
+    end enum
+
+    @locale
+    enum PartyQueue
+        Title = "Party queue"
+        Description = "Friends add songs and videos from their phones"
+        Added = "Someone added a video to the queue"
+        AddedBy = "%1 added to the queue"
     end enum
 end namespace

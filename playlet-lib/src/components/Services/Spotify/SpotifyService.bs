@@ -24,7 +24,8 @@ namespace Spotify
     const KEY_CHANGED_AT = "changed_at"
 
     const REDIRECT_URI = "https://killercats1.github.io/playlet/spotify.html"
-    const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-top-read"
+    ' user-library-modify: the player's Like button saves Spotify songs to Liked Songs
+    const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read user-library-modify user-read-recently-played user-top-read"
     const API = "https://api.spotify.com/v1"
 
     const VIDEO_ID_PREFIX = "sp_"
@@ -226,6 +227,51 @@ namespace Spotify
             return { error: "Spotify sent an empty answer", status: response.StatusCode() }
         end if
         return json
+    end function
+
+    ' PUT/DELETE to the Web API (no answer body). -> { ok, status, error }; error "scope" when the sign-in is from
+    ' before Playlet asked for that permission (Sign in again fixes it).
+    function ApiSend(method as string, path as string) as object
+        token = GetAccessToken()
+        if token = ""
+            return { ok: false, status: 401, error: "Not connected to Spotify" }
+        end if
+        response = ApiSendRequest(method, path, token)
+        if response.StatusCode() = 401
+            token = GetAccessToken(true)
+            if token = ""
+                return { ok: false, status: 401, error: "Not connected to Spotify" }
+            end if
+            response = ApiSendRequest(method, path, token)
+        end if
+        if response.IsSuccess()
+            return { ok: true, status: response.StatusCode(), error: "" }
+        end if
+        message = response.ErrorMessage()
+        json = response.Json()
+        if IsAssociativeArray(json) and IsAssociativeArray(json.error) and IsString(json.error.message)
+            message = json.error.message
+        end if
+        if response.StatusCode() = 403 and LCase(message).InStr("scope") <> -1
+            message = "scope"
+        end if
+        return { ok: false, status: response.StatusCode(), error: message }
+    end function
+
+    function ApiSendRequest(method as string, path as string, token as string) as object
+        request = new HttpClient.Request(method, API + path)
+        request.Header("Authorization", "Bearer " + token)
+        request.NoCache()
+        request.RetryCount(1)
+        return request.Await()
+    end function
+
+    ' "sp_<id>" -> "<id>" ("" for any other id)
+    function TrackIdOf(videoId as dynamic) as string
+        if not IsTrackVideoId(videoId)
+            return ""
+        end if
+        return videoId.Mid(Len(VIDEO_ID_PREFIX))
     end function
 
     function ApiRequest(path as string, token as string) as object
