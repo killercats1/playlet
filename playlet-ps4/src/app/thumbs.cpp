@@ -5,7 +5,7 @@
 #include <deque>
 #include <mutex>
 #include <set>
-#include <thread>
+#include "../core/thread.h"
 #include <unordered_map>
 #include <vector>
 
@@ -71,7 +71,7 @@ void Worker()
 void Init(int workers)
 {
     for (int i = 0; i < workers; i++)
-        std::thread(Worker).detach();
+        sys::Spawn(Worker);
 }
 
 std::shared_ptr<Image> Get(const std::string& videoId, int w, int h)

@@ -2,7 +2,7 @@
 
 #include <condition_variable>
 #include <mutex>
-#include <thread>
+#include "../core/thread.h"
 #include <vector>
 
 namespace parallel
@@ -12,7 +12,7 @@ namespace
 std::mutex gMutex;
 std::condition_variable gWork;
 std::condition_variable gDone;
-std::vector<std::thread> gThreads;
+int gWorkers = 0;
 const std::function<void(int, int)>* gFn = nullptr;
 int gN = 0;
 int gParts = 1;
@@ -60,14 +60,14 @@ void Init(int workers)
 {
     for (int i = 0; i < workers; i++)
     {
-        gThreads.emplace_back(Worker);
-        gThreads.back().detach();
+        if (sys::Spawn(Worker, 256 * 1024))
+            gWorkers++;
     }
 }
 
 void For(int n, const std::function<void(int, int)>& fn)
 {
-    if (gThreads.empty() || n < 64)
+    if (gWorkers == 0 || n < 64)
     {
         fn(0, n);
         return;
@@ -76,7 +76,7 @@ void For(int n, const std::function<void(int, int)>& fn)
         std::lock_guard<std::mutex> lock(gMutex);
         gFn = &fn;
         gN = n;
-        gParts = (int)gThreads.size() * 2 + 2;
+        gParts = gWorkers * 2 + 2;
         gNextPart = 0;
         gPending = gParts;
         gGeneration++;

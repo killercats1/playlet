@@ -3,7 +3,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
-#include <thread>
+#include "../core/thread.h"
 #include <vector>
 
 namespace tasks
@@ -32,7 +32,7 @@ static void Worker()
 void Init(int workers)
 {
     for (int i = 0; i < workers; i++)
-        std::thread(Worker).detach();
+        sys::Spawn(Worker);
 }
 
 void Run(std::function<void()> work)
