@@ -14,6 +14,7 @@ std::string Trim(const std::string& s);
 bool StartsWith(const std::string& s, const std::string& prefix);
 int64_t NowMs();                          // monotonic
 int64_t UnixSeconds();                    // wall clock
+void SleepMs(int ms);
 std::string QueryParam(const std::string& url, const std::string& name);
 // Splits UTF-8 into code points (invalid bytes become U+FFFD).
 std::vector<uint32_t> DecodeUtf8(const std::string& s);

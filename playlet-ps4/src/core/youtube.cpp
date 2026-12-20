@@ -381,18 +381,28 @@ static std::string ExtractEscapedJsonString(const std::string& text, const std::
     return decoded.str();
 }
 
-static Session GetSession()
+// The session ID (LIVING_ROOM_PO_TOKEN_ID) is what the support server mints the
+// proof-of-origin token for, so a session without it is only used until a fetch that has
+// it succeeds. refresh=true throws the session away (after YouTube asked for a bot check).
+static Session GetSession(bool refresh = false)
 {
     std::lock_guard<std::mutex> lock(gSessionMutex);
+    std::string cachePath = storage::PathFor("session.json");
+    if (refresh)
+    {
+        gSession = Session();
+        gSessionLoaded = false;
+        storage::WriteFile(cachePath, "{}");
+    }
     if (gSessionLoaded)
         return gSession;
-    std::string cachePath = storage::PathFor("session.json");
     std::string cached;
     json::Value cache;
-    if (storage::ReadFile(cachePath, cached) && json::Parse(cached, cache))
+    if (!refresh && storage::ReadFile(cachePath, cached) && json::Parse(cached, cache))
     {
         int64_t age = util::UnixSeconds() - cache["timestamp"].i64();
-        if (age >= 0 && age < 14 * 24 * 3600 && !cache["visitorData"].str().empty())
+        if (age >= 0 && age < 14 * 24 * 3600 && !cache["visitorData"].str().empty() &&
+            !cache["livingRoomPoTokenId"].str().empty())
         {
             gSession.visitorData = cache["visitorData"].str();
             gSession.livingRoomPoTokenId = cache["livingRoomPoTokenId"].str();
@@ -409,16 +419,22 @@ static Session GetSession()
                                                                 });
         if (res.ok())
         {
-            gSession.visitorData = ExtractEscapedJsonString(res.body, "visitorData");
-            gSession.livingRoomPoTokenId = ExtractEscapedJsonString(res.body, "LIVING_ROOM_PO_TOKEN_ID");
-            if (!gSession.visitorData.empty())
+            std::string visitor = ExtractEscapedJsonString(res.body, "visitorData");
+            std::string poId = ExtractEscapedJsonString(res.body, "LIVING_ROOM_PO_TOKEN_ID");
+            if (!visitor.empty())
+                gSession.visitorData = visitor;
+            if (!poId.empty())
+                gSession.livingRoomPoTokenId = poId;
+            if (!gSession.visitorData.empty() && !gSession.livingRoomPoTokenId.empty())
                 break;
         }
-        Log("tv page attempt %d failed: %s", attempt + 1, res.error.c_str());
+        Log("tv page attempt %d incomplete: %s", attempt + 1, res.error.empty() ? "values missing" : res.error.c_str());
+        if (attempt < 2)
+            util::SleepMs((attempt + 1) * 1000);
     }
     Log("session: visitorData %s, poTokenId %s", gSession.visitorData.empty() ? "missing" : "ok",
         gSession.livingRoomPoTokenId.empty() ? "missing" : "ok");
-    if (!gSession.visitorData.empty())
+    if (!gSession.visitorData.empty() && !gSession.livingRoomPoTokenId.empty())
     {
         json::Value save = json::Value::Object();
         save.set("timestamp", (int64_t)util::UnixSeconds());
@@ -447,7 +463,7 @@ static std::string GetSts(bool refresh)
 // ---------------------------------------------------------------------------
 // Player (PlayerEndpoint.bs)
 
-static json::Value TvContext(const Session& session, bool downgraded)
+static json::Value TvContext(const Session& session, bool downgraded, bool signedIn = false)
 {
     json::Value tvAppInfo = json::Value::Object();
     tvAppInfo.set("appQuality", "TV_APP_QUALITY_FULL_ANIMATION");
@@ -474,7 +490,7 @@ static json::Value TvContext(const Session& session, bool downgraded)
     client.set("browserVersion", "9.2");
     client.set("utcOffsetMinutes", 0);
     client.set("playerType", "UNIPLAYER");
-    if (!session.visitorData.empty())
+    if (!session.visitorData.empty() && !signedIn)
         client.set("visitorData", session.visitorData);
     json::Value ctx = json::Value::Object();
     ctx.set("client", client);
@@ -550,12 +566,44 @@ static bool Decipher(const json::Value& formats, const json::Value& adaptive, co
     return true;
 }
 
-static Stream RequestStream(const std::string& videoId, bool downgraded, bool refreshSts)
+static int CountPot(const json::Value& deciphered, int& links)
+{
+    int n = 0;
+    links = 0;
+    for (const char* key : {"formats", "adaptiveFormats"})
+        for (const auto& f : deciphered[key].items())
+        {
+            const std::string& url = f["url"].str();
+            if (url.empty())
+                continue;
+            links++;
+            if (url.find("&pot=") != std::string::npos)
+                n++;
+        }
+    return n;
+}
+
+// YouTube's "confirm you're not a bot" and "reload the page" answers.
+static bool IsBotCheck(const json::Value& status)
+{
+    std::string signal = status["errorScreen"]["playerErrorMessageRenderer"]["proceedButton"]["buttonRenderer"]
+                               ["command"]["signalAction"]["signal"].str();
+    if (signal == "RELOAD_PAGE")
+        return true;
+    if (status["status"].str() != "LOGIN_REQUIRED")
+        return false;
+    std::string text = PlayabilityError(status);
+    return text.find("bot") != std::string::npos || text.find("Sign in to confirm") != std::string::npos;
+}
+
+static Stream RequestStream(const std::string& videoId, bool downgraded, bool refreshSts, bool freshSession = false)
 {
     Stream out;
     out.videoId = videoId;
-    Session session = GetSession();
-    std::string sts = GetSts(refreshSts);
+    Session session = GetSession(freshSession);
+    std::string sts = GetSts(refreshSts || freshSession);
+    std::string token = auth::AccessToken();
+    bool signedIn = !token.empty();
 
     json::Value contentPlayback = json::Value::Object();
     contentPlayback.set("vis", 0);
@@ -576,7 +624,7 @@ static Stream RequestStream(const std::string& videoId, bool downgraded, bool re
 
     json::Value body = json::Value::Object();
     body.set("videoId", videoId);
-    body.set("context", TvContext(session, downgraded));
+    body.set("context", TvContext(session, downgraded, signedIn));
     body.set("cpn", util::RandomString(16));
     body.set("playbackContext", playbackContext);
     body.set("attestationRequest", attestation);
@@ -592,13 +640,13 @@ static Stream RequestStream(const std::string& videoId, bool downgraded, bool re
         {"Origin", "https://www.youtube.com"},
         {"Referer", "https://www.youtube.com/tv"},
     };
-    if (!session.visitorData.empty())
-        headers.emplace_back("X-Goog-Visitor-Id", session.visitorData);
     // Signed in, YouTube treats the console like its own TV app for that account, which
-    // gets past most "confirm you're not a bot" checks.
-    std::string token = auth::AccessToken();
-    if (!token.empty())
+    // gets past most "confirm you're not a bot" checks. The anonymous visitor ID is left
+    // out then, as the Roku app does, so the two identities aren't mixed.
+    if (signedIn)
         headers.emplace_back("Authorization", "Bearer " + token);
+    else if (!session.visitorData.empty())
+        headers.emplace_back("X-Goog-Visitor-Id", session.visitorData);
 
     HttpResponse res = HttpPostJson("https://www.youtube.com/youtubei/v1/player?prettyPrint=false&alt=json", body.dump(), headers);
     storage::WriteFile(storage::PathFor("last_player_response.json"), res.body);
@@ -611,6 +659,11 @@ static Stream RequestStream(const std::string& videoId, bool downgraded, bool re
     const json::Value& status = root["playabilityStatus"];
     if (status["status"].str() != "OK")
     {
+        if (IsBotCheck(status) && !freshSession)
+        {
+            Log("player %s: bot check (%s), retrying with a fresh session", videoId.c_str(), status["status"].str().c_str());
+            return RequestStream(videoId, downgraded, true, true);
+        }
         out.error = PlayabilityError(status);
         return out;
     }
@@ -632,10 +685,18 @@ static Stream RequestStream(const std::string& videoId, bool downgraded, bool re
         if (!Decipher(formats, adaptive, sts, session, deciphered, errorCode, error))
         {
             if (errorCode == "STS_MISMATCH" && !refreshSts)
-                return RequestStream(videoId, downgraded, true);
+                return RequestStream(videoId, downgraded, true, freshSession);
             out.error = error;
             return out;
         }
+        int total = 0;
+        int pot = CountPot(deciphered, total);
+        Log("player %s: proof-of-origin token on %d of %d links (session id %s)", videoId.c_str(), pot, total,
+            session.livingRoomPoTokenId.empty() ? "missing" : "ok");
+        out.poToken = pot > 0;
+        // Without the session ID the server can't mint a token; get a new session once.
+        if (pot == 0 && session.livingRoomPoTokenId.empty() && !freshSession)
+            return RequestStream(videoId, downgraded, refreshSts, true);
     }
     for (size_t i = 0; i < formats.size(); i++)
     {

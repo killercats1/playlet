@@ -56,6 +56,7 @@ struct Stream
     std::vector<Format> muxed;    // audio+video in one file (itag 18)
     std::vector<Format> adaptive; // separate audio / video (H.264 + AAC only)
     std::string hlsUrl;
+    bool poToken = false; // links carry a proof-of-origin token
 };
 
 struct Votes

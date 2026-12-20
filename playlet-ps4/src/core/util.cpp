@@ -150,6 +150,14 @@ int64_t UnixSeconds()
     return (int64_t)time(nullptr);
 }
 
+void SleepMs(int ms)
+{
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, nullptr);
+}
+
 std::string QueryParam(const std::string& url, const std::string& name)
 {
     size_t q = url.find('?');

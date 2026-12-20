@@ -66,6 +66,10 @@ different kind of memory.
   Without sign-in the app sends nothing private. When you are signed in, the account
   token is sent to YouTube on every request, so someone who controls your network could
   in principle read it. Only sign in on a network you trust.
+- Stream links carry a proof-of-origin token, which YouTube uses as a second bot check.
+  Like the Roku app, the console sends its TV session ID to Playlet's support server,
+  which makes the token and adds it to the links. The log says how many links got one.
+  If YouTube asks for a bot check anyway, the app gets a new session and tries once more.
 
 ## Building
 
