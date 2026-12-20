@@ -437,8 +437,11 @@ const Font::Glyph& Font::GetGlyph(uint32_t cp, int size)
     {
         float scale = stbtt_ScaleForPixelHeight(info, (float)size);
         int index = stbtt_FindGlyphIndex(info, (int)cp);
+        bool invisible = cp == 0x200D || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0xE0000);
+        if (index == 0 && invisible)
+            return cache_.emplace(key, Glyph()).first->second; // emoji and joiners: draw nothing
         if (index == 0 && cp > 0x7F)
-            index = stbtt_FindGlyphIndex(info, '?'); // not in the font (emoji etc.)
+            index = stbtt_FindGlyphIndex(info, '?'); // not in the font (e.g. CJK)
         int adv, lsb;
         stbtt_GetGlyphHMetrics(info, index, &adv, &lsb);
         g.advance = (int)std::lround(adv * scale);

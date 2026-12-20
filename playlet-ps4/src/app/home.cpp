@@ -8,7 +8,7 @@
 namespace
 {
 const int kHeader = 140;
-const int kRowH = 430;
+const int kRowH = 470;
 const int kLeft = 96;
 const int kTileW = 384;
 const int kTileH = 216;
@@ -241,8 +241,9 @@ void HomeScreen::Draw(Canvas& c)
     c.ResetClip();
     // header on top
     c.FillRect(0, 0, c.width(), kHeader - 30, theme::Background);
-    c.FillRoundRect(kLeft, 38, 56, 40, 10, theme::Live);
-    c.FillTriangle(kLeft + 21, 47, kLeft + 21, 69, kLeft + 40, 58, theme::Text);
-    bold.Draw(c, "Playlet", kLeft + 72, 74, 40, theme::Text);
+    // Playlet mark: a blue disc with a play arrow (deliberately not YouTube's red logo)
+    c.FillCircle(kLeft + 26, 60, 26, theme::Accent);
+    c.FillTriangle(kLeft + 18, 47, kLeft + 18, 73, kLeft + 40, 60, theme::Text);
+    bold.Draw(c, "Playlet", kLeft + 70, 74, 40, theme::Text);
     app_->DrawHints(c, c.width() - kLeft, 72, {{App::kTriangle, "Search"}, {App::kSquare, "More"}, {"OPTIONS", "Settings"}});
 }

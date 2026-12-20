@@ -1,0 +1,14 @@
+# Linux test build (runs the app headlessly with a fake video player). PS4 build: ./build.sh
+SRCS := $(wildcard src/core/*.cpp src/ui/*.cpp src/app/*.cpp src/platform/linux/*.cpp)
+OBJS := $(patsubst src/%.cpp,build/linux/obj/%.o,$(SRCS))
+CXXFLAGS := -std=c++17 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+
+build/linux/playlet-linux: $(OBJS)
+	g++ -o $@ $^ -lcurl -lpthread
+
+build/linux/core_test: tests/core_test.cpp $(filter-out build/linux/obj/platform/linux/main_linux.o build/linux/obj/ui/% build/linux/obj/app/%,$(OBJS))
+	g++ $(CXXFLAGS) -o $@ $^ -lcurl -lpthread
+
+build/linux/obj/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
+	g++ $(CXXFLAGS) -c -o $@ $<

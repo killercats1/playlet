@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <sstream>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include "../../app/app.h"
@@ -201,5 +202,7 @@ int main(int argc, char** argv)
             printf("unknown step %s\n", step.c_str());
     }
     printf("average draw %.1f ms over %d draws\n", draws ? drawMsTotal / draws : 0.0, draws);
-    return 0;
+    fflush(stdout);
+    _exit(0); // worker threads are detached and still waiting; skip static destructors
+
 }

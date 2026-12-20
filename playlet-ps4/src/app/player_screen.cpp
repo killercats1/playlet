@@ -583,7 +583,8 @@ void PlayerScreen::DrawUpNext(Canvas& c)
 {
     Font& bold = app_->bold();
     int w = c.width(), h = c.height();
-    c.VerticalGradient(0, h - 560, w, 560, 0x00000000, 0xF0000000);
+    c.VerticalGradient(0, h - 720, w, 200, 0x00000000, 0xC0000000);
+    c.VerticalGradient(0, h - 520, w, 520, 0xC0000000, 0xF0000000);
     std::string title = "Up next";
     if (autoplayAt_ > 0)
         title += " in " + std::to_string((autoplayAt_ - app_->now()) / 1000 + 1) + "s";
