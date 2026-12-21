@@ -29,9 +29,9 @@ namespace Theme
                 orange: "#FF8C1AFF"
                 pink: "#FF4FA3FF"
             }
-            accent = ValidString(preferences["appearance.accent"])
-            if accents.DoesExist(accent)
-                look.accent = accents[accent]
+            accentName = ValidString(preferences["appearance.accent"])
+            if accents.DoesExist(accentName)
+                look.accent = accents[accentName]
             end if
         end if
         if not scene.hasField("playletTheme")

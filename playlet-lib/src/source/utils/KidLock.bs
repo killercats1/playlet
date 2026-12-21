@@ -96,11 +96,11 @@ namespace KidLock
     ' -> { day, seconds (watched today), extra (seconds the PIN added today) }
     function LoadTime() as object
         saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(TIME_KEY)))
-        today = KidLock.Today()
-        if not IsAssociativeArray(saved) or saved.day <> today
-            return { day: today, seconds: 0, extra: 0 }
+        todayKey = KidLock.Today()
+        if not IsAssociativeArray(saved) or saved.day <> todayKey
+            return { day: todayKey, seconds: 0, extra: 0 }
         end if
-        return { day: today, seconds: ValidInt(saved.seconds), extra: ValidInt(saved.extra) }
+        return { day: todayKey, seconds: ValidInt(saved.seconds), extra: ValidInt(saved.extra) }
     end function
 
     function AddWatchSeconds(seconds as integer) as void
