@@ -5,7 +5,7 @@
 # The branch holds a single commit with the latest zip; each publish replaces it.
 #
 # Usage: tools/publish-tv-update.sh   (after `npm run build:lib:prod`, which writes dist/playlet-lib.zip)
-# It runs tools/boot-check.js first and refuses to publish a build that crashes on startup.
+# It runs tools/boot-check.js --walk first and refuses to publish a build that crashes in the emulator.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,10 +14,10 @@ if [ ! -f "$zip" ]; then
     echo "No $zip: run npm run build:lib:prod first" >&2
     exit 1
 fi
-# Boot the build in the Roku emulator first: a crash at startup freezes every TV that downloads it.
-# SKIP_BOOT_CHECK=1 skips this (only when the emulator itself is broken).
+# Run the build in the Roku emulator first (startup, every screen, random presses): a crash freezes
+# every TV that downloads it. SKIP_BOOT_CHECK=1 skips this (only when the emulator itself is broken).
 if [ "${SKIP_BOOT_CHECK:-}" != "1" ]; then
-    if ! node tools/boot-check.js --lib "$zip"; then
+    if ! node tools/boot-check.js --walk --lib "$zip"; then
         echo "Not published: $zip failed the boot check (tools/boot-check.js)" >&2
         exit 1
     fi

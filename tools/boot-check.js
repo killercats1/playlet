@@ -3,8 +3,13 @@
 // frozen screen). Also checks the compiled code for local variables that bsc swapped for a namespace
 // function of the same name, the bug behind the 4.24.29 freeze.
 //
-// Usage: node tools/boot-check.js [--lib dist/playlet-lib.zip] [--seconds 40] [--keep] [--emulator-only]
-// npm run test:boot
+// With --walk it then drives the app like a person with a remote (through the emulator's ECP
+// server): every screen in the nav bar, into each one, opens an item, plays a video, then a seeded
+// run of random presses. Any crash fails the check, and the log shows the screen and focus before it.
+//
+// Usage: node tools/boot-check.js [--lib dist/playlet-lib.zip] [--seconds 40] [--walk] [--presses 150]
+//                                 [--seed 1] [--keep] [--emulator-only]
+// npm run test:boot (startup only), npm run test:walk (startup + walkthrough)
 
 const fs = require("fs");
 const os = require("os");
@@ -13,13 +18,16 @@ const { spawn } = require("child_process");
 const JSZip = require("jszip");
 
 function parseArgs() {
-    const args = { lib: "dist/playlet-lib.zip", seconds: 40, keep: false, emulatorOnly: false };
+    const args = { lib: "dist/playlet-lib.zip", seconds: 40, keep: false, emulatorOnly: false, walk: false, presses: 150, seed: 1 };
     const argv = process.argv.slice(2);
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === "--lib") args.lib = argv[++i];
         else if (argv[i] === "--seconds") args.seconds = parseInt(argv[++i], 10);
         else if (argv[i] === "--keep") args.keep = true;
         else if (argv[i] === "--emulator-only") args.emulatorOnly = true;
+        else if (argv[i] === "--walk") args.walk = true;
+        else if (argv[i] === "--presses") args.presses = parseInt(argv[++i], 10);
+        else if (argv[i] === "--seed") args.seed = parseInt(argv[++i], 10);
         else throw new Error(`Unknown argument ${argv[i]}`);
     }
     return args;
@@ -47,6 +55,75 @@ sub init()
     m.top.findNode("MainSceneContainer").createChild("MainScene")
     m.top.libSceneCreated = true
     print "BOOT CHECK: MainScene created"
+    m.lastState = ""
+    m.stateTimer = m.top.createChild("Timer")
+    m.stateTimer.duration = 0.5
+    m.stateTimer.repeat = true
+    m.stateTimer.observeField("fire", "ReportState")
+    m.stateTimer.control = "start"
+    m.top.observeField("exitChannel", "OnExitChannel")
+end sub
+
+' The real launcher closes the app here; the check keeps going.
+sub OnExitChannel()
+    print "BOOT CHECK: the app asked to exit (ignored, the walkthrough goes on)"
+end sub
+
+' Prints the open screen and the focus chain whenever they change, so a crash in the log comes
+' with where the app was.
+sub ReportState()
+    screen = ""
+    controller = m.top.findNode("AppController")
+    if controller <> invalid and controller.stack <> invalid
+        count = controller.stack.getChildCount()
+        if count > 0
+            top = controller.stack.getChild(count - 1)
+            screen = top.subtype()
+            if screen = "AppRoot"
+                screens = top.findNode("AppScreens")
+                if screens <> invalid
+                    for i = 0 to screens.getChildCount() - 1
+                        child = screens.getChild(i)
+                        if child.visible then screen = child.subtype()
+                    end for
+                end if
+            end if
+        end if
+    end if
+    chain = []
+    node = m.top
+    for depth = 0 to 12
+        focused = node.focusedChild
+        if focused = invalid or focused.isSameNode(node) then exit for
+        name = focused.subtype()
+        if focused.id <> "" then name = name + "#" + focused.id
+        chain.push(name)
+        node = focused
+    end for
+    ' how much the focused list holds (a feed that loaded has items)
+    items = ""
+    if node.hasField("content") and node.content <> invalid
+        items = " items=" + node.content.getChildCount().toStr()
+    end if
+    home = m.top.findNode("HomeScreen")
+    if home <> invalid
+        rows = home.findNode("rowList")
+        if rows <> invalid and rows.content <> invalid then items = items + " homeRows=" + rows.content.getChildCount().toStr()
+    end if
+    player = ""
+    container = m.top.findNode("VideoContainer")
+    if container <> invalid and container.getChildCount() > 0 then player = " player=open"
+    first = chain.count() - 4
+    if first < 0 then first = 0
+    short = []
+    for i = first to chain.count() - 1
+        short.push(chain[i])
+    end for
+    state = "screen=" + screen + player + items + " focus=" + short.join(" > ")
+    if state <> m.lastState
+        m.lastState = state
+        print "BOOT CHECK STATE: " + state
+    end if
 end sub
 ]]></script>
     <children>
@@ -110,6 +187,13 @@ function findShadowedVariables(files) {
     return problems;
 }
 
+// Where brs-engine differs from a real Roku, the test copy is made to behave like the TV so the
+// emulator doesn't report crashes TVs never have. Keep this list short and specific.
+function emulatorShims(xml) {
+    // an unset vector2d field reads as [] in the emulator and [0, 0] on a Roku
+    return xml.replace(/<field\b(?=[^>]*\btype="vector2d")(?![^>]*\bvalue=)([^>]*?)(\s*\/?>)/g, '<field$1 value="[0,0]"$2');
+}
+
 async function buildChannel(libZipPath, seconds) {
     const lib = await JSZip.loadAsync(fs.readFileSync(libZipPath));
     const out = new JSZip();
@@ -123,7 +207,8 @@ async function buildChannel(libZipPath, seconds) {
         }
         if (/\.(brs|xml|json5?)$/i.test(entry.name)) {
             // the emulator has no component library volume: libpkg: is the package itself here
-            const text = (await entry.async("string")).replace(/libpkg:\//g, "pkg:/");
+            let text = (await entry.async("string")).replace(/libpkg:\//g, "pkg:/");
+            if (entry.name.endsWith(".xml")) text = emulatorShims(text);
             if (/\.(brs|xml)$/i.test(entry.name)) code[entry.name] = text;
             out.file(entry.name, text);
         } else {
@@ -136,18 +221,127 @@ async function buildChannel(libZipPath, seconds) {
     return { zip: await out.generateAsync({ type: "nodebuffer" }), code, libManifest };
 }
 
-function runEmulator(channelZip, seconds) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The guided part of the walkthrough. It reads the state the test scene prints (open screen, focus,
+// list size, player) and steers by it, so it reaches every nav bar screen even where the emulator
+// moves focus a little differently from a TV. Per screen: go in, move down, open an item, back out.
+// On Home it also opens a video and lets it play.
+async function guidedWalk(io, navScreens) {
+    const atNav = () => io.state().focus.includes("NavBar");
+    const toNav = async () => {
+        for (let i = 0; i < 6 && !atNav(); i++) await io.press(io.state().focus.includes("Dialog") ? "Back" : "Left", 900);
+    };
+    const visited = [];
+    for (let target = 0; target < navScreens.length; target++) {
+        await toNav();
+        for (let i = 0; i < navScreens.length + 4 && io.state().screen !== navScreens[target]; i++) {
+            if (io.state().focus.includes("Dialog")) {
+                await io.press("Back", 1200); // a message popped up (e.g. "Updated to ..."): close it
+                continue;
+            }
+            if (!atNav()) await toNav();
+            const here = navScreens.indexOf(io.state().screen);
+            await io.press(here !== -1 && here > target ? "Up" : "Down", 1500);
+        }
+        if (io.state().screen !== navScreens[target]) continue;
+        visited.push(navScreens[target]);
+        if (navScreens[target] === "HomeScreen") {
+            await io.waitFor(() => true, 8000); // let the feed load
+            await io.press("Right", 2000);
+            await io.press("Select", 4000);
+            if (!io.state().player) await io.press("Select", 4000);
+            await io.waitFor((st) => st.player, 8000);
+            io.note(io.state().player ? "a video opened in the player" : "no video player opened from Home");
+            await io.press("Back", 2000);
+            await io.press("Back", 2000);
+            await toNav();
+        }
+        await io.press("Right", 1500);
+        if (!atNav()) {
+            await io.press("Down", 800);
+            await io.press("Select", 3000);
+            await io.press("Back", 1500);
+        }
+    }
+    io.note(`guided part reached ${visited.length} of ${navScreens.length} screens`);
+}
+
+// Seeded so a failure can be replayed with the same --seed.
+function randomWalk(count, seed) {
+    let state = seed >>> 0 || 1;
+    const next = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const keys = ["Up", "Down", "Left", "Right", "Up", "Down", "Left", "Right", "Select", "Select", "Back", "Play", "Fwd", "Rev", "Info"];
+    const steps = [];
+    for (let i = 0; i < count; i++) {
+        const key = keys[Math.floor(next() * keys.length)];
+        steps.push([key, key === "Select" ? 1500 : 450]);
+    }
+    return steps;
+}
+
+function runEmulator(channelZip, seconds, walk) {
     const cli = require.resolve("brs-node/bin/brs.cli.js");
+    const level = process.env.BOOT_CHECK_LOG_LEVEL || "warning"; // debug: the emulator's own trace too
+    const flags = walk ? ["-e", "-d", "-g", level] : ["-d", "-g", level];
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli, "-d", "-g", "warning", channelZip], { stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(process.execPath, [cli, ...flags, channelZip], { stdio: ["ignore", "pipe", "pipe"] });
         let output = "";
+        let finished = false;
         child.stdout.on("data", (d) => (output += d));
         child.stderr.on("data", (d) => (output += d));
         const kill = setTimeout(() => child.kill("SIGKILL"), (seconds + 90) * 1000);
         child.on("close", (code) => {
+            finished = true;
             clearTimeout(kill);
             resolve({ code, output });
         });
+        if (!walk) return;
+        const crashed = () => finished || /EXIT_BRIGHTSCRIPT_CRASH|runtime error|compile error/i.test(output);
+        let n = 0;
+        const io = {
+            state() {
+                const all = [...output.matchAll(/BOOT CHECK STATE: screen=(\S*)( player=open)?( items=(\d+))?( homeRows=\d+)? focus=(.*)/g)];
+                const m = all[all.length - 1];
+                return m ? { screen: m[1], player: !!m[2], items: m[4] ? parseInt(m[4], 10) : -1, focus: m[6] } : { screen: "", player: false, items: -1, focus: "" };
+            },
+            async press(key, wait = 700) {
+                if (crashed()) throw new Error("stopped");
+                n++;
+                output += `BOOT CHECK KEY ${n}: ${key}\n`;
+                try {
+                    await fetch(`http://127.0.0.1:8060/keypress/${key}`, { method: "POST" });
+                } catch (e) {
+                    output += `BOOT CHECK: ECP keypress failed: ${e.message}\n`;
+                }
+                await sleep(wait);
+            },
+            async waitFor(pred, ms) {
+                const until = Date.now() + ms;
+                while (Date.now() < until && !crashed() && !pred(io.state())) await sleep(250);
+            },
+            note(text) {
+                output += `BOOT CHECK NOTE: ${text}\n`;
+            },
+        };
+        (async () => {
+            const started = Date.now();
+            while (!finished && !output.includes("BOOT CHECK: MainScene created") && Date.now() - started < 60000) await sleep(500);
+            await sleep(walk.settleMs);
+            try {
+                await guidedWalk(io, walk.navScreens);
+                for (const [key, wait] of walk.randomSteps) await io.press(key, wait);
+            } catch (e) {
+                if (e.message !== "stopped") io.note(`walkthrough error: ${e.message}`);
+            }
+            io.note(`walkthrough sent ${n} presses`);
+            // done: give a late crash a few seconds to show, then stop instead of waiting out the clock
+            await sleep(4000);
+            if (!crashed()) {
+                output += "BOOT CHECK PASSED\n";
+                child.kill("SIGKILL");
+            }
+        })();
     });
 }
 
@@ -159,7 +353,17 @@ async function main() {
     }
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "playlet-boot-check-"));
     try {
-        const { zip, code, libManifest } = await buildChannel(args.lib, args.seconds);
+        let walk = null;
+        let seconds = args.seconds;
+        if (args.walk) {
+            const mainScene = await (await JSZip.loadAsync(fs.readFileSync(args.lib))).file("components/MainScene.xml").async("string");
+            const navScreens = [...mainScene.matchAll(/<NavBarItemContent[^>]*?screen="(\w+)"/g)].map((m) => m[1]);
+            const randomSteps = randomWalk(args.presses, args.seed);
+            walk = { navScreens, randomSteps, settleMs: 15000 };
+            // guided part: up to ~25 s a screen; then the random presses
+            seconds = Math.max(args.seconds, 15 + navScreens.length * 25 + 30 + Math.ceil(randomSteps.reduce((t, [, w]) => t + w + 50, 0) / 1000));
+        }
+        const { zip, code, libManifest } = await buildChannel(args.lib, seconds);
         const version = ["major_version", "minor_version", "build_version"].map((k) => parseInt((libManifest.match(new RegExp(`^${k}=(\\d+)`, "m")) || [0, 0])[1], 10)).join(".");
         console.log(`Boot check: playlet-lib ${version} from ${args.lib}`);
 
@@ -174,16 +378,18 @@ async function main() {
 
         const channelZip = path.join(work, "boot-check.zip");
         fs.writeFileSync(channelZip, zip);
-        console.log(`Running in the emulator for ${args.seconds} s...`);
-        const { output } = await runEmulator(channelZip, args.seconds);
+        console.log(walk ? `Running in the emulator: every screen, then ${walk.randomSteps.length} random presses (seed ${args.seed}), up to ${seconds} s...` : `Running in the emulator for ${seconds} s...`);
+        const { output } = await runEmulator(channelZip, seconds, walk);
         fs.writeFileSync(path.join(work, "emulator.log"), output);
 
-        const crashed = /EXIT_BRIGHTSCRIPT_CRASH|runtime error/i.test(output);
+        const crashed = /EXIT_BRIGHTSCRIPT_CRASH|runtime error|compile error/i.test(output);
         const passed = output.includes("BOOT CHECK PASSED");
         if (crashed || !passed) {
             const lines = output.split("\n");
             const at = lines.findIndex((l) => /runtime error|Backtrace|BrightScript Micro Debugger/i.test(l));
-            console.error(crashed ? "FAILED: the app crashed while starting:" : "FAILED: the app did not finish starting:");
+            const before = lines.slice(0, Math.max(0, at)).filter((l) => /BOOT CHECK (STATE|KEY)/.test(l)).slice(-8);
+            console.error(crashed ? "FAILED: the app crashed:" : "FAILED: the app did not finish the run:");
+            if (before.length > 0) console.error("Last steps before it:\n  " + before.join("\n  "));
             console.error(lines.slice(Math.max(0, at - 2), at + 40).join("\n") || output.slice(-4000));
             console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);
             args.keep = true;
@@ -194,7 +400,16 @@ async function main() {
         if (errors.length > 0) {
             console.log(`Emulator warnings (not fatal):\n  ${errors.slice(0, 10).join("\n  ")}`);
         }
-        console.log(`PASSED: MainScene started and ran ${args.seconds} s without crashing`);
+        if (walk) {
+            const screens = new Set();
+            for (const m of output.matchAll(/BOOT CHECK STATE: screen=(\S*)/g)) if (m[1]) screens.add(m[1]);
+            const sent = (output.match(/walkthrough sent (\d+)/) || [0, "?"])[1];
+            console.log(`Screens reached: ${[...screens].join(", ") || "none reported"}`);
+            for (const m of output.matchAll(/BOOT CHECK NOTE: (.*)/g)) if (!m[1].startsWith("walkthrough sent")) console.log(`Note: ${m[1]}`);
+            console.log(`PASSED: ${sent} presses without a crash`);
+        } else {
+            console.log(`PASSED: MainScene started and ran ${seconds} s without crashing`);
+        }
     } finally {
         if (!args.keep) fs.rmSync(work, { recursive: true, force: true });
     }

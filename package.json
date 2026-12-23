@@ -66,6 +66,7 @@
         "test:integration": "npx tsx ./integration-tests/play-video.ts",
         "test:integration:player": "npx tsx ./integration-tests/vpd-run-player.ts",
         "test:boot": "node tools/boot-check.js",
+        "test:walk": "node tools/boot-check.js --walk",
         "version-sync": "node tools/version-sync.js",
         "manifest-git-hash": "node tools/update-manifest-git-hash.js",
         "screenshot": "node tools/screenshot.js",
