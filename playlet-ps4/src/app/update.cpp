@@ -3,6 +3,7 @@
 #include "../core/http.h"
 #include "../core/json.h"
 #include "../core/log.h"
+#include "../core/selfupdate.h"
 #include "../core/storage.h"
 #include "app.h"
 #include "tasks.h"
@@ -48,6 +49,28 @@ void Download(App* app, std::string version, std::string file)
         });
     });
 }
+// Downloads the new app code; it runs the next time Playlet starts. No reinstall.
+void DownloadModule(App* app, std::string version, std::string file, std::string sha256, std::string pkg)
+{
+    app->Toast("Downloading Playlet " + version + "\xE2\x80\xA6");
+    tasks::Run([app, version, file, sha256, pkg] {
+        HttpRequest req;
+        req.url = std::string(kBase) + file;
+        req.timeoutSeconds = 120;
+        HttpResponse res = HttpFetch(req);
+        std::string error = res.ok() ? selfupdate::Save(version, res.body, sha256) : "couldn't reach the server";
+        Log("update: module %s: %s (%d bytes)", req.url.c_str(), error.empty() ? "saved" : error.c_str(), (int)res.body.size());
+        tasks::Post([app, version, error, pkg] {
+            if (error.empty())
+                app->ShowMessage("Playlet " + version + " is ready",
+                                 "Close Playlet (hold the PS button, then Close Application) and open it again to use it. "
+                                 "No reinstall needed.");
+            else
+                app->ShowMenu("The update didn't download (" + error + ")",
+                              {{"Download the full package instead", [app, version, pkg] { Download(app, version, pkg); }}, {"Later", nullptr}});
+        });
+    });
+}
 } // namespace
 
 int Compare(const std::string& a, const std::string& b)
@@ -75,12 +98,27 @@ void Check(App* app, bool manual)
         json::Value v;
         bool ok = res.ok() && json::Parse(res.body, v) && !v["version"].str().empty();
         std::string version = v["version"].str(), notes = v["notes"].str(), file = v["pkg"].str("Playlet-PS4.pkg");
+        std::string module = v["module"].str(), moduleSha = v["moduleSha256"].str();
+        // the newest code this console has: what's running, or an update already downloaded
+        std::string have = PLAYLET_PS4_VERSION;
+        std::string downloaded = selfupdate::InstalledVersion();
+        if (!downloaded.empty() && Compare(downloaded, have) > 0)
+            have = downloaded;
+        bool waiting = have != PLAYLET_PS4_VERSION && Compare(version, have) <= 0;
+        if (selfupdate::IsBad(version))
+            module.clear(); // it didn't start on this console before: offer the package
         Log("update: latest %s, running %s", ok ? version.c_str() : "unknown", PLAYLET_PS4_VERSION);
-        tasks::Post([app, manual, ok, version, notes, file] {
+        tasks::Post([app, manual, ok, version, notes, file, module, moduleSha, have, waiting] {
             if (!ok)
             {
                 if (manual)
                     app->ShowMessage("Couldn't check for updates", "Check the console's internet connection and try again.");
+                return;
+            }
+            if (waiting)
+            {
+                if (manual)
+                    app->ShowMessage("Playlet " + have + " is ready", "Close Playlet and open it again to use it.");
                 return;
             }
             if (Compare(version, PLAYLET_PS4_VERSION) <= 0)
@@ -91,7 +129,13 @@ void Check(App* app, bool manual)
             }
             std::string title = "Playlet " + version + " is out (you have " PLAYLET_PS4_VERSION ")";
             std::vector<MenuItem> items;
-            items.push_back({"Download it to /data/pkg", [app, version, file] { Download(app, version, file); }});
+            if (!module.empty())
+            {
+                items.push_back({"Update now (no reinstall)", [app, version, module, moduleSha, file] { DownloadModule(app, version, module, moduleSha, file); }});
+                items.push_back({"Download the full package to /data/pkg instead", [app, version, file] { Download(app, version, file); }});
+            }
+            else
+                items.push_back({"Download it to /data/pkg", [app, version, file] { Download(app, version, file); }});
             if (!notes.empty())
                 items.push_back({"What's new", [app, version, notes] { app->ShowMessage("New in " + version, notes); }});
             items.push_back({"Later", nullptr});

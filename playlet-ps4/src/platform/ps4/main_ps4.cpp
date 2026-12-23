@@ -7,7 +7,9 @@
 
 #include "../../app/app.h"
 #include "../../core/http.h"
+#include "../../app/update.h"
 #include "../../core/log.h"
+#include "../../core/selfupdate.h"
 #include "../../core/storage.h"
 #include "../../core/thread.h"
 #include "../../core/util.h"
@@ -325,12 +327,15 @@ private:
 
 // ---------------------------------------------------------------------------
 
+// Set when this code is the downloaded copy, run by the installed app (see main below).
+static bool g_downloaded = false;
+
 static void Run()
 {
     storage::SetDataDir("/data/playlet-ps4");
     storage::MakeDirs("/data/playlet-ps4");
     LogInit(storage::PathFor("log.txt"));
-    Log("Playlet for PS4 %s starting", PLAYLET_PS4_VERSION);
+    Log("Playlet for PS4 %s starting%s", PLAYLET_PS4_VERSION, g_downloaded ? " (downloaded update)" : "");
 
     SceUserServiceInitializeParams params = {0x2FF};
     sceUserServiceInitialize(&params);
@@ -373,6 +378,8 @@ static void Run()
     }
 
     bool first = true;
+    int64_t startedAt = util::NowMs();
+    bool confirmed = !g_downloaded;
     bool keyboardWasOpen = false;
     int64_t statsFrom = util::NowMs();
     int frames = 0;
@@ -410,6 +417,14 @@ static void Run()
             sceKernelUsleep(8000);
         }
 
+        if (!confirmed && now - startedAt > 8000)
+        {
+            // got this far, so this downloaded version works: keep using it
+            remove((selfupdate::Folder() + "/starting").c_str());
+            confirmed = true;
+            Log("downloaded update %s is working", PLAYLET_PS4_VERSION);
+        }
+
         if (now - statsFrom > 30000)
         {
             if (frames)
@@ -421,13 +436,68 @@ static void Run()
     }
 }
 
-int main(int argc, char** argv)
+static int RunOnThread()
 {
-    setvbuf(stdout, nullptr, _IONBF, 0);
     // run everything on a thread with a known, roomy stack
     sys::Thread app;
     if (!app.Start(Run, 4 * 1024 * 1024))
         Run();
     app.Join();
     return 0;
+}
+
+// The entry point when this code runs as a downloaded update (playlet.prx).
+extern "C" __attribute__((visibility("default"))) int playlet_module_main()
+{
+    g_downloaded = true;
+    return RunOnThread();
+}
+
+// Runs the downloaded update when there's a newer one that hasn't failed. Returns false to
+// run the installed code instead.
+static bool RunDownloadedUpdate()
+{
+    storage::SetDataDir("/data/playlet-ps4");
+    std::string version = selfupdate::InstalledVersion();
+    if (version.empty())
+        return false;
+    LogInit(storage::PathFor("log.txt"));
+    if (update::Compare(version, PLAYLET_PS4_VERSION) <= 0)
+    {
+        Log("launcher: installed %s is as new as the downloaded %s; removing that", PLAYLET_PS4_VERSION, version.c_str());
+        selfupdate::RemoveDownloaded();
+        return false;
+    }
+    std::string folder = selfupdate::Folder();
+    std::string marker;
+    if (storage::ReadFile(folder + "/starting", marker))
+    {
+        Log("launcher: downloaded %s didn't start last time; using the installed %s", version.c_str(), PLAYLET_PS4_VERSION);
+        selfupdate::MarkBad(version);
+        selfupdate::RemoveDownloaded();
+        return false;
+    }
+    storage::WriteFile(folder + "/starting", version + "\n");
+    std::string path = folder + "/playlet.prx";
+    int handle = (int)sceKernelLoadStartModule(path.c_str(), 0, nullptr, 0, nullptr, nullptr);
+    int (*entry)() = nullptr;
+    if (handle < 0 || sceKernelDlsym(handle, "playlet_module_main", (void**)&entry) != 0 || !entry)
+    {
+        Log("launcher: couldn't load the downloaded %s (0x%08X); using the installed %s", version.c_str(), (unsigned)handle,
+            PLAYLET_PS4_VERSION);
+        selfupdate::MarkBad(version);
+        selfupdate::RemoveDownloaded();
+        return false;
+    }
+    Log("launcher: running the downloaded %s", version.c_str());
+    entry();
+    return true;
+}
+
+int main(int argc, char** argv)
+{
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    if (RunDownloadedUpdate())
+        return 0;
+    return RunOnThread();
 }

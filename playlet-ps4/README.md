@@ -30,8 +30,11 @@ and dislike counts. It is an independent project and is not affiliated with YouT
 - Phone remote: press the touch pad on Home (or Settings > Phone remote) and scan the
   code. The page searches, plays and queues videos, takes pasted YouTube links, and has
   the controller's buttons.
-- Update notice: at start-up the app checks for a newer version and can download the
-  .pkg to `/data/pkg` for the package installer.
+- Updates without reinstalling (from 0.3.1): at start-up the app checks for a newer
+  version. "Update now" downloads the new app code to `/data/playlet-ps4/app/`, and it
+  runs the next time you open Playlet, like the Roku app's updates. If a downloaded
+  version doesn't reach the Home screen, the next start goes back to the installed one
+  and offers the full .pkg (saved to `/data/pkg`) for that version instead.
 
 ## Controls
 

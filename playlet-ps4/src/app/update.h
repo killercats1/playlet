@@ -5,8 +5,8 @@
 class App;
 
 // Update notice: at start-up, looks at the version published with the Roku TV updates
-// (tv-updates branch, ps4/version.json). When it's newer, offers to download the .pkg to
-// /data/pkg, where the console's package installer can install it.
+// (tv-updates branch, ps4/version.json). When it's newer, offers to download the new app code
+// (runs at the next start, no reinstall; see core/selfupdate.h), or the .pkg to /data/pkg.
 namespace update
 {
 void Check(App* app, bool manual = false); // manual: also say when it's up to date

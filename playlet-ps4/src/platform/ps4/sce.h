@@ -19,6 +19,8 @@ int32_t sceKernelReleaseDirectMemory(off_t start, size_t len);
 size_t sceKernelGetDirectMemorySize();
 int sceKernelMunmap(void* addr, size_t len);
 int sceKernelUsleep(unsigned int microseconds);
+int sceKernelLoadStartModule(const char* path, size_t argc, const void* argv, uint32_t flags, void* option, int* result);
+int32_t sceKernelDlsym(int32_t handle, const char* symbol, void** address);
 
 // memory types for sceKernelAllocateDirectMemory
 enum

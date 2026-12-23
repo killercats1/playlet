@@ -57,58 +57,100 @@ void SaveLocked()
     storage::WriteFile(FilePath(), v.dump());
 }
 
-// Finds the TV client's OAuth id and secret in the YouTube TV page's script, as YouTube's
-// own TV app does.
-bool GetClientIdentity(std::string& id, std::string& secret, std::string& error)
+// The YouTube TV app's own OAuth client, as published in its script. Used when the page or
+// script can't be read or has a different shape on this network.
+static const char* kFallbackClientId = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
+static const char* kFallbackClientSecret = "SboVhoG9s0rNafixCSGGKXAT";
+
+// The src of the TV page's base script, whatever order the tag's attributes are in.
+static std::string FindBaseScript(const std::string& html)
 {
-    HttpResponse page = HttpGet("https://www.youtube.com/tv", {{"User-Agent", kTvUserAgent}, {"Referer", "https://www.youtube.com/tv"}, {"Accept-Language", "en-US"}});
-    if (!page.ok())
-    {
-        error = "Couldn't reach YouTube (" + (page.error.empty() ? std::to_string(page.status) : page.error) + ")";
-        return false;
-    }
-    size_t tag = page.body.find("<script id=\"base-js\" src=\"");
-    if (tag == std::string::npos)
-    {
-        error = "YouTube's TV page changed (no base script)";
-        return false;
-    }
-    size_t start = tag + strlen("<script id=\"base-js\" src=\"");
-    size_t end = page.body.find('"', start);
-    std::string src = page.body.substr(start, end - start);
-    HttpResponse js = HttpGet("https://www.youtube.com" + src, {{"User-Agent", kTvUserAgent}});
-    if (!js.ok())
-    {
-        error = "Couldn't load YouTube's TV script";
-        return false;
-    }
-    // clientId:"<id>",<anything without quotes>:"<secret>"
     size_t pos = 0;
-    while ((pos = js.body.find("clientId:\"", pos)) != std::string::npos)
+    std::string fallback;
+    while ((pos = html.find("<script", pos)) != std::string::npos)
+    {
+        size_t close = html.find('>', pos);
+        if (close == std::string::npos)
+            break;
+        std::string tag = html.substr(pos, close - pos);
+        pos = close;
+        size_t src = tag.find("src=\"");
+        if (src == std::string::npos)
+            continue;
+        src += 5;
+        size_t end = tag.find('"', src);
+        if (end == std::string::npos)
+            continue;
+        std::string url = tag.substr(src, end - src);
+        if (tag.find("id=\"base-js\"") != std::string::npos)
+            return url;
+        if (fallback.empty() && url.find("kabuki") != std::string::npos && url.find("m=base") != std::string::npos)
+            fallback = url;
+    }
+    return fallback;
+}
+
+// clientId:"<id>",<name>:"<secret>"
+static bool FindClientIdentity(const std::string& js, std::string& id, std::string& secret)
+{
+    size_t pos = 0;
+    while ((pos = js.find("clientId:\"", pos)) != std::string::npos)
     {
         pos += 10;
-        size_t idEnd = js.body.find('"', pos);
+        size_t idEnd = js.find('"', pos);
         if (idEnd == std::string::npos)
             break;
-        std::string candidateId = js.body.substr(pos, idEnd - pos);
-        if (idEnd + 1 < js.body.size() && js.body[idEnd + 1] == ',')
+        std::string candidateId = js.substr(pos, idEnd - pos);
+        if (idEnd + 1 < js.size() && js[idEnd + 1] == ',')
         {
-            size_t q = js.body.find('"', idEnd + 2);
-            if (q != std::string::npos && js.body.compare(q - 1, 2, ":\"") == 0)
+            size_t q = js.find('"', idEnd + 2);
+            if (q != std::string::npos && q - idEnd < 40 && js.compare(q - 1, 2, ":\"") == 0)
             {
-                size_t secretEnd = js.body.find('"', q + 1);
+                size_t secretEnd = js.find('"', q + 1);
                 if (secretEnd != std::string::npos)
                 {
                     id = candidateId;
-                    secret = js.body.substr(q + 1, secretEnd - q - 1);
+                    secret = js.substr(q + 1, secretEnd - q - 1);
                     return true;
                 }
             }
         }
         pos = idEnd;
     }
-    error = "YouTube's TV script changed (no client id)";
     return false;
+}
+
+// Finds the TV client's OAuth id and secret in the YouTube TV page's script, as YouTube's
+// own TV app does, and falls back to the known one.
+bool GetClientIdentity(std::string& id, std::string& secret, std::string& error)
+{
+    (void)error;
+    std::string why;
+    HttpResponse page = HttpGet("https://www.youtube.com/tv", {{"User-Agent", kTvUserAgent}, {"Referer", "https://www.youtube.com/tv"}, {"Accept-Language", "en-US"}});
+    if (!page.ok())
+        why = "page " + (page.error.empty() ? std::to_string(page.status) : page.error);
+    else
+    {
+        std::string src = FindBaseScript(page.body);
+        if (src.empty())
+            why = "no base script in " + std::to_string(page.body.size()) + " bytes: " + page.body.substr(0, 160);
+        else
+        {
+            if (src.compare(0, 4, "http") != 0)
+                src = "https://www.youtube.com" + src;
+            HttpResponse js = HttpGet(src, {{"User-Agent", kTvUserAgent}});
+            if (!js.ok())
+                why = "script " + (js.error.empty() ? std::to_string(js.status) : js.error);
+            else if (FindClientIdentity(js.body, id, secret))
+                return true;
+            else
+                why = "no client id in the script";
+        }
+    }
+    Log("auth: using the known TV client (%s)", why.c_str());
+    id = kFallbackClientId;
+    secret = kFallbackClientSecret;
+    return true;
 }
 
 std::string FetchAccountName(const std::string& accessToken)

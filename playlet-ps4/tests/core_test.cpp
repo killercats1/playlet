@@ -3,10 +3,12 @@
 #include <cassert>
 #include <cstdio>
 
+#include "../src/core/auth.h"
 #include "../src/core/dearrow.h"
 #include "../src/core/http.h"
 #include "../src/core/json.h"
 #include "../src/core/log.h"
+#include "../src/core/selfupdate.h"
 #include "../src/core/sponsorblock.h"
 #include "../src/core/storage.h"
 #include "../src/core/util.h"
@@ -70,11 +72,32 @@ int main(int argc, char** argv)
     CHECK(dearrow::TitleFromBranding("{\"titles\":[{\"title\":\"Bad\",\"original\":false,\"votes\":-1,\"locked\":false},{\"title\":\"Orig\",\"original\":true,\"votes\":3}]}") == "");
     CHECK(dearrow::TitleFromBranding("{\"titles\":[]}") == "");
 
+    // downloaded updates
+    {
+        std::string fake = std::string("\x4F\x15\x3D\x1D", 4) + std::string(200 * 1024, 'x');
+        CHECK(selfupdate::Save("9.9.9", "not code", "") != "");
+        CHECK(selfupdate::Save("9.9.9", fake, "00") == "the download was damaged");
+        CHECK(selfupdate::InstalledVersion() == "");
+        CHECK(selfupdate::Save("9.9.9", fake, util::Sha256Hex(fake)) == "");
+        CHECK(selfupdate::InstalledVersion() == "9.9.9");
+        CHECK(!selfupdate::IsBad("9.9.9"));
+        selfupdate::MarkBad("9.9.9");
+        CHECK(selfupdate::IsBad("9.9.9") && !selfupdate::IsBad("9.9"));
+        selfupdate::RemoveDownloaded();
+        CHECK(selfupdate::InstalledVersion() == "");
+        remove((selfupdate::Folder() + "/bad.txt").c_str());
+    }
+
     if (argc > 1 && std::string(argv[1]) == "--offline")
     {
         printf("%s\n", failures ? "FAILED" : "OK");
         return failures ? 1 : 0;
     }
+
+    // sign-in: getting a code (nothing is entered, so no account is touched)
+    auth::DeviceCode code = auth::StartSignIn();
+    printf("sign-in code: '%s' at %s, error '%s'\n", code.userCode.empty() ? "" : "(got one)", code.verificationUrl.c_str(), code.error.c_str());
+    CHECK(!code.userCode.empty() && code.error.empty());
 
     yt::Page search = yt::Search("never gonna give you up");
     printf("search: %d videos, error '%s', continuation %s\n", (int)search.videos.size(), search.error.c_str(), search.continuation.empty() ? "no" : "yes");

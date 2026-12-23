@@ -45,12 +45,17 @@ mkdir -p "$work/ps4.new"
 if [ -f "$ps4_pkg" ]; then
     ps4_version=$(sed -n 's/^#define PLAYLET_PS4_VERSION "\(.*\)"/\1/p' playlet-ps4/src/app/app.h)
     cp "$ps4_pkg" "$work/ps4.new/Playlet-PS4.pkg"
-    node -e 'const fs=require("fs");const notes=fs.existsSync(process.argv[2])?fs.readFileSync(process.argv[2],"utf8").trim():"";fs.writeFileSync(process.argv[1],JSON.stringify({version:process.argv[3],pkg:"Playlet-PS4.pkg",notes},null,2)+"\n")' \
-        "$work/ps4.new/version.json" playlet-ps4/WHATS_NEW.txt "$ps4_version"
+    # the app code alone, which 0.3.1 and later download and run without a reinstall
+    cp playlet-ps4/build/ps4/playlet.prx "$work/ps4.new/playlet.prx"
+    node -e 'const fs=require("fs");const crypto=require("crypto");const [,out,notesFile,version,prx]=process.argv;const notes=fs.existsSync(notesFile)?fs.readFileSync(notesFile,"utf8").trim():"";const moduleSha256=crypto.createHash("sha256").update(fs.readFileSync(prx)).digest("hex");fs.writeFileSync(out,JSON.stringify({version,pkg:"Playlet-PS4.pkg",module:"playlet.prx",moduleSha256,notes},null,2)+"\n")' \
+        "$work/ps4.new/version.json" playlet-ps4/WHATS_NEW.txt "$ps4_version" "$work/ps4.new/playlet.prx"
     echo "Including the PS4 app ${ps4_version}"
 elif git fetch -q origin tv-updates 2>/dev/null && git cat-file -e FETCH_HEAD:ps4/version.json 2>/dev/null; then
     git show FETCH_HEAD:ps4/version.json > "$work/ps4.new/version.json"
     git show FETCH_HEAD:ps4/Playlet-PS4.pkg > "$work/ps4.new/Playlet-PS4.pkg"
+    if git cat-file -e FETCH_HEAD:ps4/playlet.prx 2>/dev/null; then
+        git show FETCH_HEAD:ps4/playlet.prx > "$work/ps4.new/playlet.prx"
+    fi
     echo "Keeping the published PS4 app"
 else
     rmdir "$work/ps4.new"
@@ -88,7 +93,8 @@ the TV); GitHub Pages serves it from this branch, and it sends the phone on to t
 playlet-app.zip (when present) is the whole app, to install on a TV in developer mode or to make a
 signed .pkg with the TV's Packager.
 
-ps4/ (when present) is the PS4 app from playlet-ps4: Playlet-PS4.pkg and version.json, which the
+ps4/ (when present) is the PS4 app from playlet-ps4: Playlet-PS4.pkg, playlet.prx (the app code
+alone, which the console downloads and runs without reinstalling) and version.json, which the
 console reads at start-up to offer the newer version.
 README
     git add playlet-lib.zip README.md spotify.html .nojekyll

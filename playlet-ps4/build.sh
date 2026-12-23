@@ -11,7 +11,7 @@ TC="${OO_PS4_TOOLCHAIN:-/opt/oo054/OpenOrbis/PS4Toolchain}"
 TITLE="Playlet"
 TITLE_ID="PLET00001"
 CONTENT_ID="IV0000-${TITLE_ID}_00-PLAYLETPS4000000"
-SFO_VERSION="01.03"
+SFO_VERSION="01.04"
 JOBS="${JOBS:-3}"
 OUT=build/ps4
 OBJ=$OUT/obj
@@ -60,6 +60,14 @@ ld.lld "${OBJS[@]}" -o "$OUT/playlet.elf" -m elf_x86_64 -pie --script "$TC/link.
     -lc -lkernel -lc++ -lSceSysmodule -lSceSystemService -lSceUserService -lSceVideoOut -lScePad -lSceAudioOut \
     -lSceNet -lSceNetCtl -lSceSsl -lSceHttp -lSceAvPlayer -lSceImeDialog -lSceCommonDialog \
     "$TC/lib/crt1.o"
+
+echo "== module (the same app as a downloadable update, see src/core/selfupdate.h)"
+ld.lld "${OBJS[@]}" -o "$OUT/playlet-module.elf" -m elf_x86_64 -pie --script "$TC/link.x" --eh-frame-hdr -L"$TC/lib" \
+    --export-dynamic-symbol=playlet_module_main \
+    -lc -lkernel -lc++ -lSceSysmodule -lSceSystemService -lSceUserService -lSceVideoOut -lScePad -lSceAudioOut \
+    -lSceNet -lSceNetCtl -lSceSsl -lSceHttp -lSceAvPlayer -lSceImeDialog -lSceCommonDialog \
+    "$TC/lib/crtlib.o"
+(cd "$OUT" && "$TC/bin/linux/create-fself" -in=playlet-module.elf -out=playlet-module.oelf --lib=playlet.prx --paid 0x3800000000000011 >/dev/null)
 
 echo "== eboot"
 rm -rf "$STAGE"

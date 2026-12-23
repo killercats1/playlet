@@ -10,7 +10,9 @@
 #include "../ui/canvas.h"
 #include "platform.h"
 
-#define PLAYLET_PS4_VERSION "0.3.0"
+#ifndef PLAYLET_PS4_VERSION // overridable to test the update notice
+#define PLAYLET_PS4_VERSION "0.3.1"
+#endif
 
 namespace theme
 {
