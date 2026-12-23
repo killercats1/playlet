@@ -8,7 +8,8 @@
 // run of random presses. Any crash fails the check, and the log shows the screen and focus before it.
 //
 // Usage: node tools/boot-check.js [--lib dist/playlet-lib.zip] [--seconds 40] [--walk] [--presses 150]
-//                                 [--seed 1] [--keep] [--emulator-only]
+//                                 [--seed 1] [--keep] [--emulator-only] [--fake-crash]
+// --fake-crash starts the app as if the last run had crashed (tests the crash report).
 // npm run test:boot (startup only), npm run test:walk (startup + walkthrough)
 
 const fs = require("fs");
@@ -26,12 +27,21 @@ function parseArgs() {
         else if (argv[i] === "--keep") args.keep = true;
         else if (argv[i] === "--emulator-only") args.emulatorOnly = true;
         else if (argv[i] === "--walk") args.walk = true;
+        else if (argv[i] === "--fake-crash") args.fakeCrash = true;
         else if (argv[i] === "--presses") args.presses = parseInt(argv[++i], 10);
         else if (argv[i] === "--seed") args.seed = parseInt(argv[++i], 10);
         else throw new Error(`Unknown argument ${argv[i]}`);
     }
     return args;
 }
+
+// What roAppManager.GetLastExitInfo() gives after a crash (--fake-crash): tests the crash report.
+const FAKE_CRASH = `{
+        exit_code: "EXIT_BRIGHTSCRIPT_CRASH"
+        timestamp: "2026-12-21T02:40:00Z"
+        mem_limit: 300000
+        console_log: "Type Mismatch.: Provided arguments don't match doesExist's signature. (runtime error &h18) in pkg:/source/utils/Theme.brs(34)" + Chr(10) + "Backtrace:" + Chr(10) + "#3  Function theme_publish(scene As Object, preferences As Object) As Object" + Chr(10) + "   file/line: pkg:/source/utils/Theme.brs(34)" + Chr(10) + "#2  Function mainscenecontainerchanged() As Dynamic" + Chr(10) + "   file/line: pkg:/components/MainScene.brs(39)"
+    }`;
 
 // Stands in for playlet-app's BootstrapScene: the globals it sets, then MainScene from the lib.
 const TEST_SCENE = `<?xml version="1.0" encoding="utf-8" ?>
@@ -52,6 +62,7 @@ sub init()
     loadingIndicator.addFields({ message: "" })
     m.global.addFields({ loadingIndicator: loadingIndicator })
     m.top.playletLibLoadedUrl = { type: "update-zip", link: "https://example.invalid/playlet-lib.zip" }
+    __LAST_EXIT_INFO__
     m.top.findNode("MainSceneContainer").createChild("MainScene")
     m.top.libSceneCreated = true
     print "BOOT CHECK: MainScene created"
@@ -92,10 +103,17 @@ sub ReportState()
     end if
     chain = []
     node = m.top
+    dialogTitle = ""
     for depth = 0 to 12
         focused = node.focusedChild
         if focused = invalid or focused.isSameNode(node) then exit for
         name = focused.subtype()
+        if name = "SimpleDialog" and focused.hasField("title")
+            dialogTitle = " dialog=" + Chr(34) + focused.title + Chr(34)
+            if focused.hasField("message") and type(focused.message) = "roArray"
+                dialogTitle = dialogTitle + " text=" + Chr(34) + focused.message.join(" | ").Left(400) + Chr(34)
+            end if
+        end if
         if focused.id <> "" then name = name + "#" + focused.id
         chain.push(name)
         node = focused
@@ -119,7 +137,7 @@ sub ReportState()
     for i = first to chain.count() - 1
         short.push(chain[i])
     end for
-    state = "screen=" + screen + player + items + " focus=" + short.join(" > ")
+    state = "screen=" + screen + player + items + " focus=" + short.join(" > ") + dialogTitle
     if state <> m.lastState
         m.lastState = state
         print "BOOT CHECK STATE: " + state
@@ -194,7 +212,7 @@ function emulatorShims(xml) {
     return xml.replace(/<field\b(?=[^>]*\btype="vector2d")(?![^>]*\bvalue=)([^>]*?)(\s*\/?>)/g, '<field$1 value="[0,0]"$2');
 }
 
-async function buildChannel(libZipPath, seconds) {
+async function buildChannel(libZipPath, seconds, fakeCrash) {
     const lib = await JSZip.loadAsync(fs.readFileSync(libZipPath));
     const out = new JSZip();
     const code = {};
@@ -216,12 +234,17 @@ async function buildChannel(libZipPath, seconds) {
         }
     }
     out.file("manifest", manifest(libManifest));
-    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE);
+    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : ""));
     out.file("source/BootCheckMain.brs", mainBrs(seconds));
     return { zip: await out.generateAsync({ type: "nodebuffer" }), code, libManifest };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The emulator's own output, without the check's status lines (a dialog's text can quote an error).
+const emulatorLines = (output) => output.split("\n").filter((l) => !/BOOT CHECK/.test(l));
+const CRASH = /EXIT_BRIGHTSCRIPT_CRASH|runtime error|compile error/i;
+const hasCrash = (output) => emulatorLines(output).some((l) => CRASH.test(l));
 
 // The guided part of the walkthrough. It reads the state the test scene prints (open screen, focus,
 // list size, player) and steers by it, so it reaches every nav bar screen even where the emulator
@@ -297,7 +320,7 @@ function runEmulator(channelZip, seconds, walk) {
             resolve({ code, output });
         });
         if (!walk) return;
-        const crashed = () => finished || /EXIT_BRIGHTSCRIPT_CRASH|runtime error|compile error/i.test(output);
+        const crashed = () => finished || hasCrash(output);
         let n = 0;
         const io = {
             state() {
@@ -363,7 +386,7 @@ async function main() {
             // guided part: up to ~25 s a screen; then the random presses
             seconds = Math.max(args.seconds, 15 + navScreens.length * 25 + 30 + Math.ceil(randomSteps.reduce((t, [, w]) => t + w + 50, 0) / 1000));
         }
-        const { zip, code, libManifest } = await buildChannel(args.lib, seconds);
+        const { zip, code, libManifest } = await buildChannel(args.lib, seconds, args.fakeCrash);
         const version = ["major_version", "minor_version", "build_version"].map((k) => parseInt((libManifest.match(new RegExp(`^${k}=(\\d+)`, "m")) || [0, 0])[1], 10)).join(".");
         console.log(`Boot check: playlet-lib ${version} from ${args.lib}`);
 
@@ -382,11 +405,11 @@ async function main() {
         const { output } = await runEmulator(channelZip, seconds, walk);
         fs.writeFileSync(path.join(work, "emulator.log"), output);
 
-        const crashed = /EXIT_BRIGHTSCRIPT_CRASH|runtime error|compile error/i.test(output);
+        const crashed = hasCrash(output);
         const passed = output.includes("BOOT CHECK PASSED");
         if (crashed || !passed) {
             const lines = output.split("\n");
-            const at = lines.findIndex((l) => /runtime error|Backtrace|BrightScript Micro Debugger/i.test(l));
+            const at = lines.findIndex((l) => !/BOOT CHECK/.test(l) && /runtime error|compile error|Backtrace|BrightScript Micro Debugger/i.test(l));
             const before = lines.slice(0, Math.max(0, at)).filter((l) => /BOOT CHECK (STATE|KEY)/.test(l)).slice(-8);
             console.error(crashed ? "FAILED: the app crashed:" : "FAILED: the app did not finish the run:");
             if (before.length > 0) console.error("Last steps before it:\n  " + before.join("\n  "));

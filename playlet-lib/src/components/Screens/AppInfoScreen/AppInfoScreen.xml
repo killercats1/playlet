@@ -1,9 +1,11 @@
 <component name="AppInfoScreen" extends="Group" includes="AutoBind">
     <interface>
         <field id="applicationInfo" type="node" bind="/ApplicationInfo" />
+        <field id="navBar" type="node" bind="/NavBar" />
     </interface>
     <children>
         <LabelList
+            id="KeyValueList"
             translation="[130,92]"
             itemSize="[1020,48]"
             drawFocusFeedback="false">

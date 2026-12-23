@@ -1,0 +1,181 @@
+import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/source/utils/RegistryUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' When Playlet crashed the last time it ran, the next launch says so on Home: what kind of stop it was,
+' the error and where, so a photo of the TV is enough to find the bug. The report is kept (Info screen)
+' until the next crash. It comes from roAppManager.GetLastExitInfo(), which playlet-app passes on as
+' scene.lastExitInfo (Roku OS 13+); on older TVs there is nothing to report.
+namespace CrashReport
+
+    const SECTION = "crash_report"
+    const REPORT_KEY = "last"
+    const PENDING_KEY = "pending"
+    ' the lib version of the run that is going on, so the next launch knows which version crashed
+    const RUNNING_VERSION_KEY = "running_lib_version"
+    const LOG_TAIL_CHARS = 1500
+
+    function CrashExitCodes() as object
+        return {
+            "EXIT_BRIGHTSCRIPT_CRASH": "hit an error in its code"
+            "EXIT_BRIGHTSCRIPT_STOP": "stopped on a STOP statement"
+            "EXIT_BRIGHTSCRIPT_UNK_FUNC": "called a function that doesn't exist"
+            "EXIT_BRIGHTSCRIPT_TIMEOUT": "stopped responding"
+            "EXIT_OUT_OF_MEMORY": "ran out of memory"
+            "EXIT_CHANNEL_MEM_LIMIT_FG": "used too much memory"
+            "EXIT_CHANNEL_MEM_LIMIT_BG": "used too much memory in the background"
+            "EXIT_SYSTEM_KILL": "was closed by the TV"
+            "EXIT_GRAPHICS_NOT_RELEASED": "didn't release the screen"
+            "EXIT_DECODER_NOT_RELEASED": "didn't release the video decoder"
+            "EXIT_RUNNING_AFTER_SUSPEND": "kept running after it was suspended"
+            "EXIT_NOT_RESUMED": "didn't resume"
+            "EXIT_SIGNAL_TIMEOUT": "took too long to start"
+            "EXIT_APP_ERROR": "hit an error"
+        }
+    end function
+
+    ' Called once at startup, before anything else can crash. Saves a report when the last run crashed.
+    function CheckLastExit(scene as object, currentVersion as string) as void
+        previousVersion = ValidString(RegistryUtils.Read(RUNNING_VERSION_KEY, SECTION))
+        RegistryUtils.Write(RUNNING_VERSION_KEY, currentVersion, SECTION)
+
+        if scene = invalid or not scene.hasField("lastExitInfo")
+            return
+        end if
+        report = FromExitInfo(scene.lastExitInfo, previousVersion)
+        if report = invalid
+            return
+        end if
+        RegistryUtils.Write(REPORT_KEY, FormatJson(report), SECTION)
+        RegistryUtils.Write(PENDING_KEY, "true", SECTION)
+    end function
+
+    function FromExitInfo(info as dynamic, version as string) as dynamic
+        if not IsAssociativeArray(info)
+            return invalid
+        end if
+        exitCode = ValidString(info.exit_code)
+        codes = CrashExitCodes()
+        if not codes.DoesExist(exitCode)
+            return invalid
+        end if
+        consoleLog = ValidString(info.console_log)
+        found = FindError(consoleLog)
+        tail = consoleLog
+        if tail.Len() > LOG_TAIL_CHARS
+            tail = tail.Right(LOG_TAIL_CHARS)
+        end if
+        return {
+            "exitCode": exitCode
+            "reason": codes[exitCode]
+            "error": found.error
+            "where": found.where
+            "version": version
+            "timestamp": ValidString(info.timestamp)
+            "memLimit": ToStringOrEmpty(info.mem_limit)
+            "log": tail
+        }
+    end function
+
+    ' The error line ("Type Mismatch ... (runtime error &h18) in pkg:/...brs(34)") and the innermost
+    ' "file/line" of the backtrace, from the console output Roku keeps for the crashed run.
+    function FindError(consoleLog as string) as object
+        result = { "error": "", "where": "" }
+        if consoleLog = ""
+            return result
+        end if
+        lines = consoleLog.Split(Chr(10))
+        afterBacktrace = false
+        for each rawLine in lines
+            line = rawLine.Trim()
+            lower = LCase(line)
+            if result.error = "" and (lower.InStr("runtime error") <> -1 or lower.InStr("compile error") <> -1 or lower.InStr("syntax error") <> -1)
+                result.error = line
+            end if
+            if lower.StartsWith("backtrace")
+                afterBacktrace = true
+            else if afterBacktrace and result.where = "" and lower.StartsWith("file/line:")
+                result.where = line.Mid("file/line:".Len()).Trim()
+            end if
+        end for
+        if result.where = "" and result.error <> ""
+            ' "... in pkg:/components/Foo.brs(12)"
+            at = result.error.InStr(" in pkg:")
+            if at = -1
+                at = result.error.InStr(" in libpkg:")
+            end if
+            if at <> -1
+                result.where = result.error.Mid(at + 4).Trim()
+            end if
+        end if
+        return result
+    end function
+
+    function ToStringOrEmpty(value as dynamic) as string
+        if value = invalid
+            return ""
+        end if
+        if IsString(value)
+            return value
+        end if
+        return FormatJson(value)
+    end function
+
+    function Load() as dynamic
+        report = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(REPORT_KEY, SECTION)))
+        if not IsAssociativeArray(report)
+            return invalid
+        end if
+        return report
+    end function
+
+    function HasPending() as boolean
+        return RegistryUtils.Read(PENDING_KEY, SECTION) = "true" and Load() <> invalid
+    end function
+
+    ' The message for a dialog or the Info screen.
+    function Describe(report as object) as string
+        version = ValidString(report.version)
+        lines = []
+        if version <> ""
+            lines.push(`Playlet ${version} ${ValidString(report.reason)} (${ValidString(report.exitCode)}).`)
+        else
+            lines.push(`Playlet ${ValidString(report.reason)} (${ValidString(report.exitCode)}).`)
+        end if
+        if ValidString(report.error) <> ""
+            lines.push(`Error: ${report.error}`)
+        end if
+        if ValidString(report.where) <> "" and ValidString(report.error).InStr(ValidString(report.where)) = -1
+            lines.push(`Where: ${report.where}`)
+        end if
+        if ValidString(report.error) = "" and ValidString(report.log) <> ""
+            ' no error line found: the end of the console output instead
+            tail = report.log
+            if tail.Len() > 400
+                tail = "..." + tail.Right(400)
+            end if
+            lines.push(`Last output: ${tail}`)
+        end if
+        if ValidString(report.timestamp) <> ""
+            lines.push(`When: ${report.timestamp}`)
+        end if
+        return lines.Join(Chr(10))
+    end function
+
+    ' Shows the report once, on Home. Returns true when a dialog was shown.
+    function ShowPendingDialog() as boolean
+        if not HasPending()
+            return false
+        end if
+        RegistryUtils.Write(PENDING_KEY, "false", SECTION)
+        report = Load()
+        message = Describe(report) + Chr(10) + Chr(10) + "A photo of this is enough to find the problem. It stays on the Info screen."
+        dialog = DialogUtils.ShowDialogEx({
+            title: "Playlet stopped working last time"
+            message: message
+        })
+        return dialog <> invalid
+    end function
+
+end namespace

@@ -2,6 +2,8 @@ import "pkg:/components/Dialog/DialogUtils.bs"
 import "pkg:/components/EcpArgs.bs"
 import "pkg:/components/parts/AutoBind/AutoBind.part.bs"
 import "pkg:/components/parts/AutoBind/OnNodeReadyNoOp.bs"
+import "pkg:/components/Services/ApplicationInfo/LibManifestUtils.bs"
+import "pkg:/source/utils/CrashReport.bs"
 import "pkg:/source/utils/LoadingScreen.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Theme.bs"
@@ -37,6 +39,12 @@ end function
 const HAS_ANNOUNCEMENT = false
 
 function MainSceneContainerChanged()
+    ' first, so a crash further down is still reported next time; never allowed to stop the app itself
+    try
+        CrashReport.CheckLastExit(m.scene, LibManifestUtils.GetLibVersion())
+    catch error
+        print "CrashReport.CheckLastExit failed: " + error.message
+    end try
     AutoBindSceneGraph()
     ' "Theme" and "Accent colour": the scene's background, then everything already on it
     Theme.Publish(m.scene, m.top.findNode("Preferences"))

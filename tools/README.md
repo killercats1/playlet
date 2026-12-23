@@ -23,4 +23,5 @@ played. Where the emulator differs from a Roku in a way that would fake a crash,
 patched to act like the TV (`emulatorShims`: unset vector2d fields read as [0, 0]).
 
 Other options: `--lib <zip>`, `--seconds <n>`, `--keep` (keep the emulator log),
-`--emulator-only`, and `BOOT_CHECK_LOG_LEVEL=debug` for the emulator's own trace.
+`--emulator-only`, `--fake-crash` (start as if the last run crashed, to test the crash report),
+and `BOOT_CHECK_LOG_LEVEL=debug` for the emulator's own trace.

@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "New: Like on a Spotify song saves it to your Spotify Liked Songs (sign in to Spotify again once), Start mix works on Spotify songs, and a Party queue on the Remote screen lets friends add songs from their phones."
+const WHATS_NEW = "New: if Playlet ever stops working, the next launch tells you what went wrong (also on the Info screen), so a photo of the TV is enough to get it fixed. Also fixed: the freeze at startup."

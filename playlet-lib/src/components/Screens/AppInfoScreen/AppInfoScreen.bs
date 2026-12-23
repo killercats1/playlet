@@ -1,3 +1,7 @@
+import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/components/Navigation/Navigation.bs"
+import "pkg:/source/utils/CrashReport.bs"
+import "pkg:/source/utils/RemoteKeys.bs"
 import "pkg:/source/utils/Types.bs"
 
 function Init()
@@ -29,6 +33,8 @@ function Init()
 end function
 
 function OnNodeReady()
+    SetNavigation(invalid, RemoteKeys.Back, m.navBar)
+    SetNavigation(invalid, RemoteKeys.Left, m.navBar)
     m.appInfo = m.applicationInfo@.GetAppInfo()
 
     UpdateKeyValueList()
@@ -44,4 +50,32 @@ function UpdateKeyValueList()
         contentNode = m.keyValueList.createChild("ContentNode")
         contentNode.title = value
     end for
+
+    ' the last crash, if any (shown once on Home after it happened); OK shows all of it
+    m.crashReport = CrashReport.Load()
+    contentNode = m.keyValueList.createChild("ContentNode")
+    if m.crashReport = invalid
+        contentNode.title = "Last crash: none recorded"
+    else
+        summary = ValidString(m.crashReport.error)
+        if summary = ""
+            summary = ValidString(m.crashReport.exitCode)
+        end if
+        contentNode.title = `Last crash (${ValidString(m.crashReport.version)}): ${summary}`
+        contentNode = m.keyValueList.createChild("ContentNode")
+        contentNode.title = "Press right, then OK, to see the whole crash report"
+    end if
+    ' only worth going into when there is a report to open
+    m.top.focusable = m.crashReport <> invalid
+end function
+
+function OnKeyEvent(key as string, press as boolean) as boolean
+    if press and key = RemoteKeys.Ok and m.crashReport <> invalid
+        DialogUtils.ShowDialogEx({
+            title: "Last crash"
+            message: CrashReport.Describe(m.crashReport)
+        })
+        return true
+    end if
+    return NavigationKeyHandler(key, press).handled
 end function

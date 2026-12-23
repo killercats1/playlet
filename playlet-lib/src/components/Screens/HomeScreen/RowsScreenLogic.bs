@@ -6,6 +6,7 @@ import "pkg:/components/Screens/HomeScreen/HomeScreenUtils.bs"
 import "pkg:/components/Screens/HomeScreen/WhatsNew.bs"
 import "pkg:/components/Services/ApplicationInfo/LibManifestUtils.bs"
 import "pkg:/source/utils/FocusManagement.bs"
+import "pkg:/source/utils/CrashReport.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
@@ -100,7 +101,9 @@ function ShowUpdatedCard() as void
         return
     end if
     current = LibManifestUtils.GetLibVersion()
-    if ValidString(RegistryUtils.Read(RegistryUtils.LAST_LIB_VERSION)) = current
+    ' "Playlet stopped working last time" goes first; the "Updated to" card then waits for the next launch
+    crashPending = CrashReport.HasPending()
+    if not crashPending and ValidString(RegistryUtils.Read(RegistryUtils.LAST_LIB_VERSION)) = current
         m.updatedCardDone = true
         return
     end if
@@ -119,6 +122,9 @@ function ShowUpdatedCard() as void
         return
     end if
     m.updatedCardDone = true
+    if crashPending and CrashReport.ShowPendingDialog()
+        return
+    end if
     RegistryUtils.Write(RegistryUtils.LAST_LIB_VERSION, current)
     DialogUtils.ShowDialogEx({
         title: Tr(Locale.NavBar.UpdatedTo).Replace("%1", current)
