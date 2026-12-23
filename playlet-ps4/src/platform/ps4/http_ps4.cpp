@@ -28,6 +28,8 @@ bool HttpInit()
     int rc;
     if ((rc = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_NET)) < 0)
         Log("http: load NET module failed 0x%08X", rc);
+    if ((rc = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_NETCTL)) < 0)
+        Log("http: load NETCTL module failed 0x%08X", rc); // only the phone remote's address needs it
     if ((rc = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_HTTP)) < 0)
         Log("http: load HTTP module failed 0x%08X", rc);
     if ((rc = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_SSL)) < 0)

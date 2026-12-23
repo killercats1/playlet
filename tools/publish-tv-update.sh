@@ -38,6 +38,23 @@ cp "$zip" "$work/playlet-lib.zip.new"
 # the Spotify sign-in relay page (GitHub Pages serves this branch: https://killercats1.github.io/playlet/spotify.html)
 cp tools/tv-updates-pages/spotify.html "$work/spotify.html.new"
 # the whole app (when built with npm run build:app:prod), for installing by hand or making a signed .pkg
+# the PS4 app (playlet-ps4, built with ./build.sh): ps4/Playlet-PS4.pkg and ps4/version.json, which the
+# console checks at start-up to offer the update. Without a local build, the published copy is kept.
+ps4_pkg="playlet-ps4/build/ps4/IV0000-PLET00001_00-PLAYLETPS4000000.pkg"
+mkdir -p "$work/ps4.new"
+if [ -f "$ps4_pkg" ]; then
+    ps4_version=$(sed -n 's/^#define PLAYLET_PS4_VERSION "\(.*\)"/\1/p' playlet-ps4/src/app/app.h)
+    cp "$ps4_pkg" "$work/ps4.new/Playlet-PS4.pkg"
+    node -e 'const fs=require("fs");const notes=fs.existsSync(process.argv[2])?fs.readFileSync(process.argv[2],"utf8").trim():"";fs.writeFileSync(process.argv[1],JSON.stringify({version:process.argv[3],pkg:"Playlet-PS4.pkg",notes},null,2)+"\n")' \
+        "$work/ps4.new/version.json" playlet-ps4/WHATS_NEW.txt "$ps4_version"
+    echo "Including the PS4 app ${ps4_version}"
+elif git fetch -q origin tv-updates 2>/dev/null && git cat-file -e FETCH_HEAD:ps4/version.json 2>/dev/null; then
+    git show FETCH_HEAD:ps4/version.json > "$work/ps4.new/version.json"
+    git show FETCH_HEAD:ps4/Playlet-PS4.pkg > "$work/ps4.new/Playlet-PS4.pkg"
+    echo "Keeping the published PS4 app"
+else
+    rmdir "$work/ps4.new"
+fi
 has_app=false
 if [ -f dist/playlet-app.zip ]; then
     cp dist/playlet-app.zip "$work/playlet-app.zip.new"
@@ -47,11 +64,14 @@ fi
     cd "$work"
     git checkout -q --orphan tv-updates-publish
     git rm -rq --cached . >/dev/null 2>&1 || true
-    find . -mindepth 1 -maxdepth 1 ! -name .git ! -name playlet-lib.zip.new ! -name spotify.html.new ! -name playlet-app.zip.new -exec rm -rf {} +
+    find . -mindepth 1 -maxdepth 1 ! -name .git ! -name playlet-lib.zip.new ! -name spotify.html.new ! -name playlet-app.zip.new ! -name ps4.new -exec rm -rf {} +
     mv playlet-lib.zip.new playlet-lib.zip
     mv spotify.html.new spotify.html
     if [ "$has_app" = true ]; then
         mv playlet-app.zip.new playlet-app.zip
+    fi
+    if [ -d ps4.new ]; then
+        mv ps4.new ps4
     fi
     touch .nojekyll
     cat > README.md <<README
@@ -67,10 +87,16 @@ the TV); GitHub Pages serves it from this branch, and it sends the phone on to t
 
 playlet-app.zip (when present) is the whole app, to install on a TV in developer mode or to make a
 signed .pkg with the TV's Packager.
+
+ps4/ (when present) is the PS4 app from playlet-ps4: Playlet-PS4.pkg and version.json, which the
+console reads at start-up to offer the newer version.
 README
     git add playlet-lib.zip README.md spotify.html .nojekyll
     if [ "$has_app" = true ]; then
         git add playlet-app.zip
+    fi
+    if [ -d ps4 ]; then
+        git add ps4
     fi
     git commit -qm "TV update ${version} (${sha})"
     git push -f origin HEAD:tv-updates

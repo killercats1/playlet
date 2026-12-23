@@ -54,6 +54,14 @@ void Load()
         gSettings.quality = (int)v["quality"].i64(360);
         if (gSettings.quality != 720 && gSettings.quality != 1080)
             gSettings.quality = 360;
+        gSettings.captions = v["captions"].boolean(false);
+        gSettings.captionLanguage = v["captionLanguage"].str("en");
+        gSettings.translateTo = v["translateTo"].str();
+        gSettings.captionSize = std::min(2, std::max(0, (int)v["captionSize"].i64(1)));
+        gSettings.dearrow = v["dearrow"].boolean(false);
+        gSettings.phoneRemote = v["phoneRemote"].boolean(true);
+        gSettings.remoteKey = v["remoteKey"].str();
+        gSettings.speedPercent = (int)v["speedPercent"].i64(100);
     }
     if (storage::ReadFile(storage::PathFor("history.json"), text) && json::Parse(text, v))
     {
@@ -86,6 +94,14 @@ void SaveSettings()
     v.set("autoplay", gSettings.autoplay);
     v.set("showDislikes", gSettings.showDislikes);
     v.set("quality", gSettings.quality);
+    v.set("captions", gSettings.captions);
+    v.set("captionLanguage", gSettings.captionLanguage);
+    v.set("translateTo", gSettings.translateTo);
+    v.set("captionSize", gSettings.captionSize);
+    v.set("dearrow", gSettings.dearrow);
+    v.set("phoneRemote", gSettings.phoneRemote);
+    v.set("remoteKey", gSettings.remoteKey);
+    v.set("speedPercent", gSettings.speedPercent);
     storage::WriteFile(storage::PathFor("settings.json"), v.dump());
 }
 

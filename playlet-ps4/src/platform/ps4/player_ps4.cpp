@@ -571,6 +571,12 @@ public:
             jumped_ = true;
             if (source_.startMs > 0)
                 SeekAll(source_.startMs);
+            if (pendingSpeed_ != 100)
+            {
+                int s = pendingSpeed_;
+                pendingSpeed_ = 100;
+                SetSpeed(s);
+            }
         }
 
         int vs = video_.state;
@@ -649,6 +655,31 @@ public:
 
     void SetMuted(bool muted) override { muted_ = muted; }
 
+    // AvPlayer's trick play. The sound is ours to play (AudioLoop), so it is consumed at the
+    // same speed to stay with the picture: faster sounds higher, like a tape played fast.
+    bool SetSpeed(int percent) override
+    {
+        if (!video_.handle || !video_.playedOnce)
+        {
+            pendingSpeed_ = percent;
+            return true;
+        }
+        int r = sceAvPlayerSetTrickSpeed(video_.handle, percent);
+        if (r >= 0 && audio_.handle)
+            r = sceAvPlayerSetTrickSpeed(audio_.handle, percent);
+        Log("player: speed %d%% -> 0x%08X", percent, r);
+        if (r < 0)
+        {
+            sceAvPlayerSetTrickSpeed(video_.handle, 100);
+            if (audio_.handle)
+                sceAvPlayerSetTrickSpeed(audio_.handle, 100);
+            speed_ = 100;
+            return percent == 100;
+        }
+        speed_ = percent;
+        return true;
+    }
+
     bool NextFrame(VideoFrame& out) override
     {
         if (!video_.handle || !video_.playedOnce)
@@ -694,6 +725,8 @@ private:
     int64_t seekTarget_ = -1, seekAt_ = 0;
     int64_t lastSync_ = 0, lastNudge_ = 0;
     std::atomic<bool> muted_{false};
+    std::atomic<int> speed_{100};
+    int pendingSpeed_ = 100;
     std::atomic<bool> stopAudio_{false};
     sys::Thread audioThread_;
 
@@ -776,7 +809,7 @@ private:
                 in.push_back(l);
                 in.push_back(r);
             }
-            double step = rate / 48000.0;
+            double step = rate * (speed_ / 100.0) / 48000.0;
             size_t available = in.size() / 2;
             while (pos + 1 < available)
             {

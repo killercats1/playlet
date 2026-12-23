@@ -18,6 +18,17 @@ struct Settings
     bool showDislikes = true;
     // 360 = the single-file 360p stream (most reliable), 720 / 1080 = separate HD video + audio
     int quality = 360;
+    // Captions: shown when on, in the last language picked; translateTo = "" for none
+    bool captions = false;
+    std::string captionLanguage = "en";
+    std::string translateTo;
+    int captionSize = 1; // 0 small, 1 medium, 2 large
+    // DeArrow: community-written titles in place of clickbait ones (sponsor.ajay.app)
+    bool dearrow = false;
+    // Phone remote: a small web page on the local network (see app/remote.h)
+    bool phoneRemote = true;
+    std::string remoteKey; // random, part of the QR code's address
+    int speedPercent = 100; // speed new videos start at
 };
 
 Settings& GetSettings();

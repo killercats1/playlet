@@ -43,7 +43,7 @@ public:
         }
         if (state_ == State::Playing)
         {
-            position_ += now - last_;
+            position_ += (now - last_) * speed_ / 100;
             if (position_ >= duration_)
             {
                 position_ = duration_;
@@ -67,6 +67,12 @@ public:
     }
     void Seek(int64_t ms) override { position_ = ms; }
     void SetMuted(bool m) override { Log("fake player muted=%d", m); }
+    bool SetSpeed(int percent) override
+    {
+        Log("fake player speed=%d%%", percent);
+        speed_ = percent;
+        return true;
+    }
     bool NextFrame(VideoFrame& out) override
     {
         if (state_ != State::Playing && state_ != State::Paused)
@@ -98,6 +104,7 @@ public:
 private:
     State state_ = State::Loading;
     int64_t duration_ = 0, position_ = 0, openedAt_ = 0, last_ = 0, lastFrame_ = 0;
+    int speed_ = 100;
     std::vector<uint8_t> y_, uv_;
 };
 
@@ -136,7 +143,7 @@ static void SavePng(const std::vector<uint32_t>& px, int w, int h, const std::st
 static bool ParseButton(const std::string& s, Button& b)
 {
     static const std::pair<const char*, Button> names[] = {
-        {"up", Button::Up}, {"down", Button::Down}, {"left", Button::Left}, {"right", Button::Right}, {"cross", Button::Cross}, {"circle", Button::Circle}, {"square", Button::Square}, {"triangle", Button::Triangle}, {"l1", Button::L1}, {"r1", Button::R1}, {"options", Button::Options},
+        {"up", Button::Up}, {"down", Button::Down}, {"left", Button::Left}, {"right", Button::Right}, {"cross", Button::Cross}, {"circle", Button::Circle}, {"square", Button::Square}, {"triangle", Button::Triangle}, {"l1", Button::L1}, {"r1", Button::R1}, {"l2", Button::L2}, {"r2", Button::R2}, {"options", Button::Options}, {"touchpad", Button::TouchPad},
     };
     for (const auto& n : names)
         if (s == n.first)

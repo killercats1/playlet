@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -9,7 +10,7 @@
 #include "../ui/canvas.h"
 #include "platform.h"
 
-#define PLAYLET_PS4_VERSION "0.2.1"
+#define PLAYLET_PS4_VERSION "0.3.0"
 
 namespace theme
 {
@@ -64,7 +65,7 @@ public:
 
     // overlays
     void ShowMessage(const std::string& title, const std::string& text);
-    void ShowMenu(const std::string& title, std::vector<MenuItem> items);
+    void ShowMenu(const std::string& title, std::vector<MenuItem> items, int focus = 0);
     void Toast(const std::string& text);
 
     // flows
@@ -73,6 +74,15 @@ public:
     void OpenChannel(const std::string& channelId, const std::string& name);
     void OpenSettings();
     void ShowVideoMenu(const yt::Video& video, bool inHistory);
+    void OpenPlaylist(const std::string& playlistId, const std::string& title);
+    void OpenPhoneRemote();
+
+    // play queue (from the video menu or the phone remote); played before "Up next"
+    void AddToQueue(const yt::Video& video);
+    bool PlayNextInQueue(); // false if the queue is empty
+    void RemoveFromQueue(size_t index);
+    const std::deque<yt::Video>& queue() const { return queue_; }
+    void PublishQueue();
 
     void MarkDirty() { dirty_ = true; }
     Platform* platform() { return platform_; }
@@ -113,6 +123,9 @@ private:
     std::string menuTitle_;
     std::vector<MenuItem> menuItems_;
     int menuFocus_ = 0;
+    int menuScroll_ = 0;
+    // play queue
+    std::deque<yt::Video> queue_;
     // toast
     std::string toast_;
     int64_t toastUntil_ = 0;

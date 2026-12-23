@@ -1,7 +1,9 @@
 #include "../core/auth.h"
 #include "../core/library.h"
 #include "../core/storage.h"
+#include "remote.h"
 #include "screens.h"
+#include "update.h"
 
 #include <algorithm>
 
@@ -78,11 +80,76 @@ SettingsScreen::SettingsScreen(App* app) : Screen(app)
                           S().autoplay = !S().autoplay;
                           library::SaveSettings();
                       }});
+    items_.push_back({"", "Speed new videos start at",
+                      [] {
+                          char buf[16];
+                          snprintf(buf, sizeof(buf), "%.2gx", S().speedPercent / 100.0);
+                          return std::string(buf);
+                      },
+                      [](int dir) {
+                          const int speeds[] = {50, 75, 100, 125, 150, 175, 200};
+                          int i = 2;
+                          for (int k = 0; k < 7; k++)
+                              if (speeds[k] == S().speedPercent)
+                                  i = k;
+                          i = std::max(0, std::min(6, i + (dir < 0 ? -1 : 1)));
+                          S().speedPercent = speeds[i];
+                          library::SaveSettings();
+                      }});
+    items_.push_back({"", "Captions",
+                      [] {
+                          if (!S().captions)
+                              return std::string("Off");
+                          std::string v = "On (" + S().captionLanguage;
+                          if (!S().translateTo.empty())
+                              v += " \xE2\x86\x92 " + S().translateTo;
+                          return v + ")";
+                      },
+                      [](int) {
+                          S().captions = !S().captions;
+                          library::SaveSettings();
+                      }});
+    items_.push_back({"", "Caption size",
+                      [] { return std::string(S().captionSize == 0 ? "Small" : S().captionSize == 2 ? "Large" : "Medium"); },
+                      [](int dir) {
+                          S().captionSize = (S().captionSize + (dir < 0 ? 2 : 1)) % 3;
+                          library::SaveSettings();
+                      }});
     items_.push_back({"", "Show like / dislike counts (Return YouTube Dislike)",
                       [] { return std::string(S().showDislikes ? "On" : "Off"); },
                       [](int) {
                           S().showDislikes = !S().showDislikes;
                           library::SaveSettings();
+                      }});
+
+    items_.push_back({"", "Community titles instead of clickbait (DeArrow)",
+                      [] { return std::string(S().dearrow ? "On" : "Off"); },
+                      [](int) {
+                          S().dearrow = !S().dearrow;
+                          library::SaveSettings();
+                      }});
+
+    items_.push_back({"Phone remote", "", nullptr, nullptr});
+    items_.push_back({"", "Control Playlet from your phone (press \xC3\x97 for the QR code)",
+                      [] {
+                          if (!S().phoneRemote)
+                              return std::string("Off");
+                          return std::string(remote::Running() ? "On" : "Starting");
+                      },
+                      [app](int dir) {
+                          if (dir == 0)
+                          {
+                              S().phoneRemote = true;
+                              library::SaveSettings();
+                              app->OpenPhoneRemote();
+                              return;
+                          }
+                          S().phoneRemote = !S().phoneRemote;
+                          library::SaveSettings();
+                          if (S().phoneRemote)
+                              remote::Start(app);
+                          else
+                              app->Toast("Phone remote off");
                       }});
 
     items_.push_back({"SponsorBlock \xE2\x80\x94 skip sponsors and more (community data from sponsor.ajay.app)", "", nullptr, nullptr});
@@ -111,7 +178,11 @@ SettingsScreen::SettingsScreen(App* app) : Screen(app)
                       }});
 
     items_.push_back({"About", "", nullptr, nullptr});
-    items_.push_back({"", "Playlet for PS4", [] { return std::string("version " PLAYLET_PS4_VERSION); }, nullptr});
+    items_.push_back({"", "Playlet for PS4 (press \xC3\x97 to check for updates)", [] { return std::string("version " PLAYLET_PS4_VERSION); },
+                      [app](int dir) {
+                          if (dir == 0)
+                              update::Check(app, true);
+                      }});
     items_.push_back({"", "Log file (send this if something breaks)", [] { return storage::PathFor("log.txt"); }, nullptr});
 
     focus_ = 1;

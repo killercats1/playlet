@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdio>
 
+#include "../src/core/dearrow.h"
 #include "../src/core/http.h"
 #include "../src/core/json.h"
 #include "../src/core/log.h"
@@ -42,6 +43,33 @@ int main(int argc, char** argv)
     CHECK(json::Parse(v.dump(), v));
     CHECK(util::DecodeUtf8("a\xC3\xA9").size() == 2);
 
+    // chapters from a description
+    auto chapters = yt::ChaptersFromDescription("Intro text\n0:00 Intro\n1:30 - The middle\n(12:05) End part\nnot 9:99x\n");
+    CHECK(chapters.size() == 3);
+    if (chapters.size() == 3)
+    {
+        CHECK(chapters[1].title == "The middle" && chapters[1].startMs == 90000);
+        CHECK(chapters[2].title == "End part" && chapters[2].startMs == 725000);
+    }
+    CHECK(yt::ChaptersFromDescription("1:00 a\n2:00 b\n3:00 c").empty()); // must start at 0:00
+    CHECK(yt::ChaptersFromDescription("0:00 a\n2:00 b").empty());         // at least 3
+
+    // captions (json3)
+    auto cues = yt::ParseJson3Captions("{\"events\":[{\"tStartMs\":2000,\"dDurationMs\":1500,\"segs\":[{\"utf8\":\"world\"}]},"
+                                       "{\"tStartMs\":0,\"dDurationMs\":1000,\"segs\":[{\"utf8\":\"hello \"},{\"utf8\":\"there\"}]},"
+                                       "{\"tStartMs\":500,\"dDurationMs\":0,\"segs\":[{\"utf8\":\"x\"}]},{\"tStartMs\":900}]}");
+    CHECK(cues.size() == 2);
+    if (cues.size() == 2)
+    {
+        CHECK(cues[0].text == "hello there" && cues[0].endMs == 1000);
+        CHECK(cues[1].startMs == 2000 && cues[1].endMs == 3500);
+    }
+
+    // DeArrow
+    CHECK(dearrow::TitleFromBranding("{\"titles\":[{\"title\":\"> Real title\",\"original\":false,\"votes\":0,\"locked\":false}]}") == "Real title");
+    CHECK(dearrow::TitleFromBranding("{\"titles\":[{\"title\":\"Bad\",\"original\":false,\"votes\":-1,\"locked\":false},{\"title\":\"Orig\",\"original\":true,\"votes\":3}]}") == "");
+    CHECK(dearrow::TitleFromBranding("{\"titles\":[]}") == "");
+
     if (argc > 1 && std::string(argv[1]) == "--offline")
     {
         printf("%s\n", failures ? "FAILED" : "OK");
@@ -66,11 +94,52 @@ int main(int argc, char** argv)
     printf("popular music this week: %d\n", (int)popular.videos.size());
     CHECK(popular.videos.size() >= 5);
 
-    yt::Page related = yt::Related("dQw4w9WgXcQ");
-    printf("related: %d videos\n", (int)related.videos.size());
-    CHECK(related.videos.size() >= 5);
-    if (!related.videos.empty())
-        printf("  %s | %s | %s | %s | %s\n", related.videos[0].id.c_str(), related.videos[0].title.c_str(), related.videos[0].author.c_str(), related.videos[0].duration.c_str(), related.videos[0].meta.c_str());
+    yt::WatchInfo watch = yt::Watch("dQw4w9WgXcQ");
+    printf("watch: '%s' by %s (%s), %s, %s, %s likes, %d chapters, heatmap %d best %lld, comments %s, %d related\n", watch.title.c_str(),
+           watch.author.c_str(), watch.channelId.c_str(), watch.views.c_str(), watch.date.c_str(), watch.likes.c_str(), (int)watch.chapters.size(),
+           (int)watch.heat.size(), (long long)watch.bestMs, watch.commentsToken.empty() ? "no" : "yes", (int)watch.related.size());
+    CHECK(watch.related.size() >= 5);
+    CHECK(!watch.description.empty());
+    CHECK(watch.heat.size() >= 10 && watch.bestMs > 0);
+    CHECK(!watch.commentsToken.empty());
+    CHECK(watch.channelId == "UCuAXFkgsw1L7xaCfnd5JJOw");
+    if (!watch.related.empty())
+        printf("  %s | %s | %s | %s | %s\n", watch.related[0].id.c_str(), watch.related[0].title.c_str(), watch.related[0].author.c_str(), watch.related[0].duration.c_str(), watch.related[0].meta.c_str());
+    yt::CommentPage comments = yt::Comments(watch.commentsToken);
+    printf("comments: %s, %d on page 1, more %s\n", comments.count.c_str(), (int)comments.comments.size(), comments.continuation.empty() ? "no" : "yes");
+    CHECK(comments.comments.size() >= 5 && !comments.continuation.empty());
+    if (!comments.comments.empty())
+        printf("  %s (%s, %s likes, %s replies): %.80s\n", comments.comments[0].author.c_str(), comments.comments[0].published.c_str(), comments.comments[0].likes.c_str(), comments.comments[0].replies.c_str(), comments.comments[0].text.c_str());
+    if (!comments.continuation.empty())
+    {
+        yt::CommentPage more = yt::Comments(comments.continuation);
+        printf("comments page 2: %d\n", (int)more.comments.size());
+        CHECK(more.comments.size() >= 5);
+    }
+    yt::WatchInfo chaptered = yt::Watch("jNQXAC9IVRw");
+    printf("chapters on jNQXAC9IVRw: %d\n", (int)chaptered.chapters.size());
+    for (const auto& c : chaptered.chapters)
+        printf("  %lld %s\n", (long long)c.startMs, c.title.c_str());
+
+    yt::Page playlist = yt::PlaylistVideos("PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI");
+    printf("public playlist: %d videos, error '%s', more %s\n", (int)playlist.videos.size(), playlist.error.c_str(), playlist.continuation.empty() ? "no" : "yes");
+    CHECK(playlist.videos.size() >= 10);
+    if (!playlist.continuation.empty())
+    {
+        yt::Page more = yt::PlaylistMore(playlist.continuation);
+        printf("playlist page 2: %d videos\n", (int)more.videos.size());
+        CHECK(more.videos.size() >= 10);
+    }
+    std::vector<yt::Video> branded = search.videos;
+    dearrow::Apply(branded);
+    int retitled = 0;
+    for (size_t i = 0; i < branded.size(); i++)
+        if (branded[i].title != search.videos[i].title)
+        {
+            if (retitled++ < 3)
+                printf("  dearrow: '%s' -> '%s'\n", search.videos[i].title.c_str(), branded[i].title.c_str());
+        }
+    printf("dearrow: %d of %d titles changed\n", retitled, (int)branded.size());
 
     yt::Page channel = yt::ChannelVideos("UCuAXFkgsw1L7xaCfnd5JJOw");
     printf("channel uploads: %d videos\n", (int)channel.videos.size());
@@ -80,6 +149,23 @@ int main(int argc, char** argv)
     yt::Stream stream = yt::GetStream(id);
     printf("stream: error '%s' title '%s' length %d muxed %d adaptive %d\n", stream.error.c_str(), stream.title.c_str(), stream.lengthSeconds, (int)stream.muxed.size(), (int)stream.adaptive.size());
     CHECK(stream.error.empty());
+    printf("captions: %d tracks, %d translation languages\n", (int)stream.captions.size(), (int)stream.translations.size());
+    for (const auto& t : stream.captions)
+        printf("  %s %s%s\n", t.languageCode.c_str(), t.name.c_str(), t.autoGenerated ? " (auto)" : "");
+    if (!stream.captions.empty())
+    {
+        std::string error;
+        auto cueList = yt::Captions(stream.captions[0], "", error);
+        printf("caption download: %d cues %s\n", (int)cueList.size(), error.c_str());
+        CHECK(!cueList.empty());
+        if (!cueList.empty())
+            printf("  first: %lld-%lld %s\n", (long long)cueList[0].startMs, (long long)cueList[0].endMs, cueList[0].text.c_str());
+        auto translated = yt::Captions(stream.captions[0], "es", error);
+        // YouTube answers 429 to translations from data-centre addresses; reported, not checked
+        printf("translated to es: %d cues %s\n", (int)translated.size(), error.c_str());
+        if (translated.size() > 5)
+            printf("  %s\n", translated[5].text.c_str());
+    }
     for (const auto& f : stream.adaptive)
         printf("  itag %d %s %s %dx%d len %lld\n", f.itag, f.mimeType.c_str(), f.quality.c_str(), f.width, f.height, (long long)f.contentLength);
     CHECK(!stream.muxed.empty());

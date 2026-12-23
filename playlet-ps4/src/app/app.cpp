@@ -2,7 +2,11 @@
 
 #include <algorithm>
 
+#include "../core/auth.h"
 #include "../core/library.h"
+#include "../core/storage.h"
+#include "remote.h"
+#include "update.h"
 #include "../core/log.h"
 #include "../core/util.h"
 #include "screens.h"
@@ -27,6 +31,9 @@ bool App::Init()
     tasks::Init(4);
     thumbs::Init(3);
     Push(std::make_shared<HomeScreen>(this));
+    if (library::GetSettings().phoneRemote)
+        remote::Start(this);
+    update::Check(this);
     return true;
 }
 
@@ -69,13 +76,66 @@ void App::ShowMessage(const std::string& title, const std::string& text)
     dirty_ = true;
 }
 
-void App::ShowMenu(const std::string& title, std::vector<MenuItem> items)
+void App::ShowMenu(const std::string& title, std::vector<MenuItem> items, int focus)
 {
+    if (items.empty())
+        return;
     menuOpen_ = true;
     menuTitle_ = title;
     menuItems_ = std::move(items);
-    menuFocus_ = 0;
+    menuFocus_ = std::max(0, std::min(focus, (int)menuItems_.size() - 1));
+    menuScroll_ = 0;
     dirty_ = true;
+}
+
+void App::AddToQueue(const yt::Video& video)
+{
+    for (const auto& v : queue_)
+        if (v.id == video.id)
+        {
+            Toast("Already in the queue");
+            return;
+        }
+    queue_.push_back(video);
+    PublishQueue();
+    Toast("Added to the queue (" + std::to_string(queue_.size()) + ")");
+}
+
+bool App::PlayNextInQueue()
+{
+    if (queue_.empty())
+        return false;
+    yt::Video next = queue_.front();
+    queue_.pop_front();
+    PublishQueue();
+    PlayVideo(next);
+    return true;
+}
+
+void App::RemoveFromQueue(size_t index)
+{
+    if (index < queue_.size())
+        queue_.erase(queue_.begin() + (long)index);
+    PublishQueue();
+}
+
+void App::PublishQueue()
+{
+    remote::SetQueue(std::vector<yt::Video>(queue_.begin(), queue_.end()));
+}
+
+void App::OpenPlaylist(const std::string& playlistId, const std::string& title)
+{
+    auto screen = std::make_shared<GridScreen>(this, title, "", "", playlistId);
+    Push(screen);
+    screen->Start();
+}
+
+void App::OpenPhoneRemote()
+{
+    if (!remote::Running())
+        remote::Start(this);
+    Push(std::make_shared<RemoteScreen>(this));
 }
 
 void App::Toast(const std::string& text)
@@ -108,7 +168,7 @@ void App::OpenChannel(const std::string& channelId, const std::string& name)
         Toast("No channel for this video");
         return;
     }
-    auto screen = std::make_shared<GridScreen>(this, name.empty() ? "Channel" : name, "", channelId);
+    auto screen = std::make_shared<GridScreen>(this, name.empty() ? "Channel" : name, "", channelId, "");
     Push(screen);
     screen->Start();
 }
@@ -127,6 +187,17 @@ void App::ShowVideoMenu(const yt::Video& video, bool inHistory)
         items.push_back({"Play from the start", [this, video] {
                              library::SetResumePoint(video.id, 0);
                              PlayVideo(video);
+                         }});
+    }
+    items.push_back({"Add to the queue", [this, video] { AddToQueue(video); }});
+    if (auth::SignedIn())
+    {
+        items.push_back({"Save to Watch later", [this, video] {
+                             std::string id = video.id;
+                             tasks::Run([this, id] {
+                                 std::string error = yt::SetInWatchLater(id, true);
+                                 tasks::Post([this, error] { Toast(error.empty() ? "Saved to Watch later" : error); });
+                             });
                          }});
     }
     if (!video.channelId.empty())
@@ -161,6 +232,10 @@ void App::OnButton(Button b)
             menuFocus_ = (menuFocus_ + (int)menuItems_.size() - 1) % (int)menuItems_.size();
         else if (b == Button::Down)
             menuFocus_ = (menuFocus_ + 1) % (int)menuItems_.size();
+        else if (b == Button::L1 || b == Button::Left)
+            menuFocus_ = std::max(0, menuFocus_ - 8);
+        else if (b == Button::R1 || b == Button::Right)
+            menuFocus_ = std::min((int)menuItems_.size() - 1, menuFocus_ + 8);
         else if (b == Button::Circle || b == Button::Square)
             menuOpen_ = false;
         else if (b == Button::Cross)
@@ -198,7 +273,7 @@ bool App::Update(int64_t nowMs)
             if (state == 1 && !query.empty())
             {
                 lastQuery_ = query;
-                auto screen = std::make_shared<GridScreen>(this, "Results for \"" + query + "\"", query, "");
+                auto screen = std::make_shared<GridScreen>(this, "Results for \"" + query + "\"", query, "", "");
                 Push(screen);
                 screen->Start();
             }
@@ -232,16 +307,33 @@ void App::DrawOverlays(Canvas& c)
     {
         c.FillRect(0, 0, width_, height_, 0xB0000000);
         int w = 900, rowH = 76;
-        int h = 130 + (int)menuItems_.size() * rowH;
+        const int kMaxRows = 10; // longer menus scroll
+        int count = (int)menuItems_.size();
+        int shown = std::min(count, kMaxRows);
+        if (menuFocus_ < menuScroll_)
+            menuScroll_ = menuFocus_;
+        if (menuFocus_ >= menuScroll_ + shown)
+            menuScroll_ = menuFocus_ - shown + 1;
+        int h = 130 + shown * rowH;
         int x = (width_ - w) / 2, y = (height_ - h) / 2;
         c.FillRoundRect(x, y, w, h, 24, theme::Panel);
         bold_.Draw(c, menuTitle_, x + 48, y + 72, 32, theme::Text, w - 96);
-        for (size_t i = 0; i < menuItems_.size(); i++)
+        for (int k = 0; k < shown; k++)
         {
-            int ry = y + 110 + (int)i * rowH;
-            if ((int)i == menuFocus_)
+            int i = menuScroll_ + k;
+            int ry = y + 110 + k * rowH;
+            if (i == menuFocus_)
                 c.FillRoundRect(x + 24, ry, w - 48, rowH - 8, 14, theme::Accent);
-            regular_.Draw(c, menuItems_[i].label, x + 56, ry + 47, 28, (int)i == menuFocus_ ? 0xFF0A0A0A : theme::Text, w - 112);
+            regular_.Draw(c, menuItems_[i].label, x + 56, ry + 47, 28, i == menuFocus_ ? 0xFF0A0A0A : theme::Text, w - 112);
+        }
+        if (count > shown)
+        {
+            // scroll bar
+            int trackH = shown * rowH - 8;
+            int barH = std::max(40, trackH * shown / count);
+            int barY = y + 110 + (trackH - barH) * menuScroll_ / std::max(1, count - shown);
+            c.FillRoundRect(x + w - 18, y + 110, 6, trackH, 3, 0x40FFFFFF);
+            c.FillRoundRect(x + w - 18, barY, 6, barH, 3, theme::SubText);
         }
     }
     if (messageOpen_)

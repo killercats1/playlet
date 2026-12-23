@@ -61,6 +61,8 @@ public:
     virtual void Resume() = 0;
     virtual void Seek(int64_t ms) = 0;
     virtual void SetMuted(bool muted) = 0;
+    // Playback speed in percent (100 = normal). false if this player can't.
+    virtual bool SetSpeed(int percent) { return percent == 100; }
     // true when a new frame is ready; the frame stays valid until the next call
     virtual bool NextFrame(VideoFrame& out) = 0;
 };

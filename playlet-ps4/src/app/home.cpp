@@ -46,6 +46,20 @@ void HomeScreen::BuildRows()
         rec.title = "Recommended for you";
         rec.kind = Kind::Recommended;
         rows_.push_back(rec);
+        Row later;
+        later.title = "Watch later";
+        later.kind = Kind::Playlist;
+        later.query = "WL";
+        rows_.push_back(later);
+        Row liked;
+        liked.title = "Liked videos";
+        liked.kind = Kind::Playlist;
+        liked.query = "LL";
+        rows_.push_back(liked);
+        Row lists;
+        lists.title = "Your playlists";
+        lists.kind = Kind::Playlists;
+        rows_.push_back(lists);
     }
     Row history;
     history.title = "Continue watching";
@@ -129,7 +143,26 @@ void HomeScreen::LoadRow(size_t index)
     uint64_t generation = generation_;
     tasks::Run([weak, index, query, filter, kind, generation] {
         yt::Page page;
-        if (kind == Kind::Subscriptions)
+        std::vector<yt::Playlist> playlists;
+        if (kind == Kind::Playlists)
+        {
+            playlists = yt::MyPlaylists(page.error);
+            for (const auto& p : playlists)
+            {
+                // drawn as a tile: the first video's thumbnail, the name, the count
+                yt::Video tile;
+                tile.id = p.thumbVideo;
+                tile.title = p.title;
+                tile.author = "Playlist";
+                tile.meta = p.meta;
+                page.videos.push_back(tile);
+            }
+            if (page.error.empty() && playlists.empty())
+                page.error = "You have no playlists yet.";
+        }
+        else if (kind == Kind::Playlist)
+            page = yt::PlaylistVideos(query);
+        else if (kind == Kind::Subscriptions)
             page = yt::Subscriptions();
         else if (kind == Kind::Recommended)
         {
@@ -143,7 +176,9 @@ void HomeScreen::LoadRow(size_t index)
         }
         else
             page = yt::Search(query, filter);
-        tasks::Post([weak, index, page, generation] {
+        if (kind != Kind::Playlists)
+            ApplyDeArrow(page.videos);
+        tasks::Post([weak, index, page, playlists, generation] {
             auto self = weak.lock();
             if (!self || self->generation_ != generation || index >= self->rows_.size())
                 return;
@@ -152,6 +187,7 @@ void HomeScreen::LoadRow(size_t index)
             r.loaded = page.error.empty();
             r.error = page.error;
             r.videos = page.videos;
+            r.playlists = playlists;
             if (r.videos.size() > 60)
                 r.videos.resize(60);
         });
@@ -222,7 +258,9 @@ void HomeScreen::OnButton(Button b)
             row.focus++;
         break;
     case Button::Cross:
-        if (!row.videos.empty())
+        if (row.kind == Kind::Playlists && row.focus < (int)row.playlists.size())
+            app_->OpenPlaylist(row.playlists[row.focus].id, row.playlists[row.focus].title);
+        else if (!row.videos.empty())
             app_->PlayVideo(row.videos[row.focus]);
         else if (!row.error.empty())
         {
@@ -231,8 +269,25 @@ void HomeScreen::OnButton(Button b)
         }
         break;
     case Button::Square:
-        if (!row.videos.empty())
+        if (row.kind == Kind::Playlists)
+        {
+            if (row.focus < (int)row.playlists.size())
+                app_->OpenPlaylist(row.playlists[row.focus].id, row.playlists[row.focus].title);
+        }
+        else if (row.kind == Kind::Playlist && !row.videos.empty())
+        {
+            std::string id = row.query, title = row.title;
+            yt::Video v = row.videos[row.focus];
+            app_->ShowMenu(v.title, {{"Play", [this, v] { app_->PlayVideo(v); }},
+                                     {"Add to the queue", [this, v] { app_->AddToQueue(v); }},
+                                     {"Open all of " + title, [this, id, title] { app_->OpenPlaylist(id, title); }},
+                                     {"Go to channel: " + v.author, [this, v] { app_->OpenChannel(v.channelId, v.author); }}});
+        }
+        else if (!row.videos.empty())
             app_->ShowVideoMenu(row.videos[row.focus], row.history);
+        break;
+    case Button::TouchPad:
+        app_->OpenPhoneRemote();
         break;
     case Button::Triangle:
         app_->OpenSearch();
@@ -286,5 +341,5 @@ void HomeScreen::Draw(Canvas& c)
     c.FillCircle(kLeft + 26, 60, 26, theme::Accent);
     c.FillTriangle(kLeft + 18, 47, kLeft + 18, 73, kLeft + 40, 60, theme::Text);
     bold.Draw(c, "Playlet", kLeft + 70, 74, 40, theme::Text);
-    app_->DrawHints(c, c.width() - kLeft, 72, {{App::kTriangle, "Search"}, {App::kSquare, "More"}, {"OPTIONS", "Settings"}});
+    app_->DrawHints(c, c.width() - kLeft, 72, {{App::kTriangle, "Search"}, {App::kSquare, "More"}, {"TOUCH PAD", "Phone remote"}, {"OPTIONS", "Settings"}});
 }

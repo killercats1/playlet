@@ -137,6 +137,49 @@ enum
 
 // ---- network ----
 int sceNetInit(void);
+
+// sockets (phone remote server)
+typedef uint32_t SceNetSocklen_t;
+struct SceNetSockaddr
+{
+    uint8_t sa_len;
+    uint8_t sa_family;
+    char sa_data[14];
+};
+struct SceNetSockaddrIn
+{
+    uint8_t sin_len;
+    uint8_t sin_family;
+    uint16_t sin_port;
+    uint32_t sin_addr;
+    uint16_t sin_vport;
+    char sin_zero[6];
+};
+enum
+{
+    SCE_NET_AF_INET = 2,
+    SCE_NET_SOCK_STREAM = 1,
+    SCE_NET_SOL_SOCKET = 0xffff,
+    SCE_NET_SO_REUSEADDR = 0x0004,
+    SCE_NET_SO_RCVTIMEO = 0x1006,
+};
+int sceNetSocket(const char* name, int family, int type, int protocol);
+int sceNetBind(int s, const SceNetSockaddr* addr, SceNetSocklen_t addrlen);
+int sceNetListen(int s, int backlog);
+int sceNetAccept(int s, SceNetSockaddr* addr, SceNetSocklen_t* addrlen);
+int sceNetRecv(int s, void* buf, size_t len, int flags);
+int sceNetSend(int s, const void* msg, size_t len, int flags);
+int sceNetSocketClose(int s);
+int sceNetSetsockopt(int s, int level, int optname, const void* optval, SceNetSocklen_t optlen);
+uint16_t sceNetHtons(uint16_t host16);
+
+// network state (the console's IP address)
+int sceNetCtlInit(void);
+int sceNetCtlGetInfo(int code, void* info);
+enum
+{
+    SCE_NET_CTL_INFO_IP_ADDRESS = 14,
+};
 int sceNetPoolCreate(const char* name, int size, int flags);
 int sceSslInit(size_t poolSize);
 int sceHttpInit(int libnetMemId, int libsslCtxId, size_t poolSize);
@@ -354,6 +397,7 @@ int32_t sceAvPlayerPause(SceAvPlayerHandle h);
 int32_t sceAvPlayerResume(SceAvPlayerHandle h);
 int32_t sceAvPlayerClose(SceAvPlayerHandle h);
 int32_t sceAvPlayerJumpToTime(SceAvPlayerHandle h, uint64_t jumpTimeMsec);
+int32_t sceAvPlayerSetTrickSpeed(SceAvPlayerHandle h, int32_t trickSpeed); // percent, 100 = normal
 uint64_t sceAvPlayerCurrentTime(SceAvPlayerHandle h);
 bool sceAvPlayerIsActive(SceAvPlayerHandle h);
 bool sceAvPlayerGetVideoDataEx(SceAvPlayerHandle h, SceAvPlayerFrameInfoEx* videoInfo);

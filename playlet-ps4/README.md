@@ -15,6 +15,23 @@ and dislike counts. It is an independent project and is not affiliated with YouT
 - History and resume points are saved to `/data/playlet-ps4/`.
 - Quality: 360p (most reliable), or 720p/1080p (experimental, uses separate video and
   audio streams).
+- Captions in any language the video has, or translated by YouTube into another one
+  (□ menu > Captions). The choice is remembered. Size in Settings.
+- Signed in: Watch later, Liked videos and your playlists on Home; Like, Dislike,
+  Subscribe and Save to Watch later in the player's □ menu. R2 in a playlist plays it
+  from that video on.
+- Description, comments and chapters (□ menu > Description and comments). Chapters are
+  marked on the progress bar; L2 / R2 jump between them.
+- The "most replayed" graph above the progress bar, and an offer to jump to the most
+  replayed part near the start of a video.
+- Playback speed from 0.5x to 2x (□ menu > Speed, and a starting speed in Settings).
+- DeArrow community titles in place of clickbait ones (Settings, off by default).
+- Play queue: □ > Add to the queue on any video. Queued videos play before Up next.
+- Phone remote: press the touch pad on Home (or Settings > Phone remote) and scan the
+  code. The page searches, plays and queues videos, takes pasted YouTube links, and has
+  the controller's buttons.
+- Update notice: at start-up the app checks for a newer version and can download the
+  .pkg to `/data/pkg` for the package installer.
 
 ## Controls
 
@@ -26,6 +43,8 @@ and dislike counts. It is an independent project and is not affiliated with YouT
 | □ | options for the video | undo the last skip, otherwise a menu |
 | △ | search | skip the segment you were asked about, otherwise up next |
 | L1 / R1 | | seek 60 s |
+| L2 / R2 | | previous / next chapter |
+| touch pad | phone remote | |
 | OPTIONS | settings | |
 
 ## Install
@@ -70,6 +89,16 @@ different kind of memory.
   Like the Roku app, the console sends its TV session ID to Playlet's support server,
   which makes the token and adds it to the links. The log says how many links got one.
   If YouTube asks for a bot check anyway, the app gets a new session and tries once more.
+- Playback speed uses the console player's trick play. The sound is sped up with the
+  picture, so it gets higher at faster speeds. It hasn't been tried on a console yet; if
+  the player refuses, the app says so and stays at normal speed.
+- The phone remote is a small web server on port 8090 of the console, on your home
+  network only. Its address has a random key in it, so it only answers phones that
+  scanned the code. Turn it off in Settings if you don't use it.
+- DeArrow's community thumbnails are WebP images, which this app can't show, so only the
+  titles change.
+- YouTube sometimes limits translated captions ("Try again in a minute").
+- Right-to-left captions (Arabic, Hebrew) are drawn left to right.
 
 ## Building
 

@@ -26,6 +26,8 @@ private:
         History,
         Subscriptions,
         Recommended,
+        Playlist,  // query = playlist id (WL, LL, ...)
+        Playlists, // the account's own playlists
     };
     struct Row
     {
@@ -35,6 +37,7 @@ private:
         Kind kind = Kind::Search;
         bool history = false;
         std::vector<yt::Video> videos;
+        std::vector<yt::Playlist> playlists; // Kind::Playlists: one per tile
         bool loading = false;
         bool loaded = false;
         std::string error;
@@ -77,14 +80,14 @@ private:
 class GridScreen : public Screen, public std::enable_shared_from_this<GridScreen>
 {
 public:
-    GridScreen(App* app, const std::string& title, const std::string& query, const std::string& channelId);
+    GridScreen(App* app, const std::string& title, const std::string& query, const std::string& channelId, const std::string& playlistId);
     void OnButton(Button b) override;
     void Draw(Canvas& c) override;
     bool Update(int64_t nowMs) override;
     void Start();
 
 private:
-    std::string title_, query_, channelId_;
+    std::string title_, query_, channelId_, playlistId_;
     std::vector<yt::Video> videos_;
     std::string continuation_;
     bool loading_ = false;
@@ -92,6 +95,19 @@ private:
     int focus_ = 0;
     float scrollY_ = 0;
     void LoadMore();
+};
+
+// Phone remote: QR code and address (app/remote.h)
+class RemoteScreen : public Screen
+{
+public:
+    explicit RemoteScreen(App* app);
+    void OnButton(Button b) override;
+    void Draw(Canvas& c) override;
+    bool Update(int64_t nowMs) override;
+
+private:
+    std::string url_;
 };
 
 class PlayerScreen : public Screen, public std::enable_shared_from_this<PlayerScreen>
@@ -137,6 +153,56 @@ private:
     bool fullLabelShown_ = false;
 
     yt::Votes votes_;
+
+    // watch page: details, chapters, most replayed
+    yt::WatchInfo watch_;
+    bool watchLoaded_ = false;
+    bool bestOffered_ = false; // "Jump to the most replayed part" prompt shown
+    bool bestPrompt_ = false;
+    int CurrentChapter() const;
+    void SeekTo(int64_t ms, const std::string& toast = "");
+
+    // captions
+    std::vector<yt::CaptionTrack> captionTracks_;
+    std::vector<std::pair<std::string, std::string>> translations_;
+    std::vector<yt::Cue> cues_;
+    int captionTrack_ = -1; // index in captionTracks_, -1 = off
+    std::string translateTo_;
+    std::string captionStatus_;
+    uint64_t captionLoad_ = 0; // bumped per load; stale results are dropped
+    void LoadCaptions(int track, const std::string& tlang);
+    void ShowCaptionsMenu();
+    void ShowTranslateMenu();
+    std::string ActiveCaption() const;
+
+    // speed
+    int speed_ = 100;
+    void SetSpeed(int percent);
+    void ShowSpeedMenu();
+
+    // account
+    yt::AccountState account_;
+    void Rate(int rating);
+    void Subscribe(bool on);
+
+    // side panel: description and comments
+    bool panelOpen_ = false;
+    float panelScroll_ = 0;
+    std::vector<yt::Comment> comments_;
+    std::string commentsCount_, commentsNext_, commentsError_;
+    bool commentsLoading_ = false;
+    void OpenPanel();
+    void LoadComments();
+    void DrawPanel(Canvas& c);
+    int panelHeight_ = 0;
+
+    void ShowMoreMenu();
+    void ShowChaptersMenu();
+    void DrawCaptions(Canvas& c, bool hud);
+    void DrawHeatmap(Canvas& c, int bx, int by, int bw);
+    int64_t lastRemotePush_ = 0;
+    std::string lastCaption_;
+    std::vector<yt::Video> UpNext() const; // the queue, then related videos
     int64_t lastResumeSave_ = 0;
     bool lastHud_ = false;
     int64_t lastSecond_ = -1;
@@ -170,3 +236,6 @@ private:
     int focus_ = 0;
     float scrollY_ = 0;
 };
+
+// DeArrow for a list, on a worker thread, when the setting is on
+void ApplyDeArrow(std::vector<yt::Video>& videos);

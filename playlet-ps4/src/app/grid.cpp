@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <set>
 
+#include "../core/dearrow.h"
+#include "../core/library.h"
 #include "screens.h"
 #include "tasks.h"
 
@@ -14,9 +16,15 @@ const int kGapX = 40;
 const int kRowH = 410;
 } // namespace
 
-GridScreen::GridScreen(App* app, const std::string& title, const std::string& query, const std::string& channelId)
-    : Screen(app), title_(title), query_(query), channelId_(channelId)
+GridScreen::GridScreen(App* app, const std::string& title, const std::string& query, const std::string& channelId, const std::string& playlistId)
+    : Screen(app), title_(title), query_(query), channelId_(channelId), playlistId_(playlistId)
 {
+}
+
+void ApplyDeArrow(std::vector<yt::Video>& videos)
+{
+    if (library::GetSettings().dearrow)
+        dearrow::Apply(videos);
 }
 
 void GridScreen::Start()
@@ -34,23 +42,28 @@ void GridScreen::LoadMore()
     loading_ = true;
     error_.clear();
     std::weak_ptr<GridScreen> weak = shared_from_this();
-    std::string query = query_, channelId = channelId_, continuation = continuation_;
-    tasks::Run([weak, first, query, channelId, continuation] {
+    std::string query = query_, channelId = channelId_, playlistId = playlistId_, continuation = continuation_;
+    tasks::Run([weak, first, query, channelId, playlistId, continuation] {
         yt::Page page;
-        if (!first)
+        if (!playlistId.empty())
+            page = first ? yt::PlaylistVideos(playlistId) : yt::PlaylistMore(continuation);
+        else if (!first)
             page = yt::SearchMore(continuation);
         else if (!channelId.empty())
             page = yt::ChannelVideos(channelId);
         else
             page = yt::Search(query);
+        ApplyDeArrow(page.videos);
         tasks::Post([weak, page, first] {
             auto self = weak.lock();
             if (!self)
                 return;
             self->loading_ = false;
-            self->error_ = page.error;
+            self->error_ = first || page.videos.empty() ? page.error : "";
             // channel pages' continuations need a browse call; we only page search results
             self->continuation_ = self->channelId_.empty() ? page.continuation : "";
+            if (self->continuation_.empty() && !first && page.videos.empty())
+                self->error_.clear();
             std::set<std::string> seen;
             for (const auto& v : self->videos_)
                 seen.insert(v.id);
@@ -130,6 +143,15 @@ void GridScreen::OnButton(Button b)
     case Button::Square:
         app_->ShowVideoMenu(videos_[focus_], false);
         return;
+    case Button::R2:
+        // play this list from here: the rest go in the queue
+        if (!playlistId_.empty())
+        {
+            for (int i = focus_ + 1; i < n && i < focus_ + 50; i++)
+                app_->AddToQueue(videos_[i]);
+            app_->PlayVideo(videos_[focus_]);
+        }
+        return;
     default:
         break;
     }
@@ -165,5 +187,8 @@ void GridScreen::Draw(Canvas& c)
     }
     c.FillRect(0, 0, c.width(), kHeader - 30, theme::Background);
     app_->bold().Draw(c, title_, left, 80, 40, theme::Text, 1000);
-    app_->DrawHints(c, c.width() - left, 78, {{App::kCircle, "Back"}, {App::kTriangle, "Search"}, {App::kSquare, "More"}});
+    if (!playlistId_.empty())
+        app_->DrawHints(c, c.width() - left, 78, {{"R2", "Play all from here"}, {App::kCircle, "Back"}, {App::kSquare, "More"}});
+    else
+        app_->DrawHints(c, c.width() - left, 78, {{App::kCircle, "Back"}, {App::kTriangle, "Search"}, {App::kSquare, "More"}});
 }

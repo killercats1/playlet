@@ -11,7 +11,7 @@ TC="${OO_PS4_TOOLCHAIN:-/opt/oo054/OpenOrbis/PS4Toolchain}"
 TITLE="Playlet"
 TITLE_ID="PLET00001"
 CONTENT_ID="IV0000-${TITLE_ID}_00-PLAYLETPS4000000"
-SFO_VERSION="01.02"
+SFO_VERSION="01.03"
 JOBS="${JOBS:-3}"
 OUT=build/ps4
 OBJ=$OUT/obj
@@ -58,7 +58,7 @@ OBJS=()
 for src in "${SOURCES[@]}"; do OBJS+=("$OBJ/$(echo "$src" | tr '/' '_' | sed 's/\.cpp$/.o/')"); done
 ld.lld "${OBJS[@]}" -o "$OUT/playlet.elf" -m elf_x86_64 -pie --script "$TC/link.x" --eh-frame-hdr -L"$TC/lib" \
     -lc -lkernel -lc++ -lSceSysmodule -lSceSystemService -lSceUserService -lSceVideoOut -lScePad -lSceAudioOut \
-    -lSceNet -lSceSsl -lSceHttp -lSceAvPlayer -lSceImeDialog -lSceCommonDialog \
+    -lSceNet -lSceNetCtl -lSceSsl -lSceHttp -lSceAvPlayer -lSceImeDialog -lSceCommonDialog \
     "$TC/lib/crt1.o"
 
 echo "== eboot"
