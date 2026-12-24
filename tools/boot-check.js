@@ -8,7 +8,7 @@
 // run of random presses. Any crash fails the check, and the log shows the screen and focus before it.
 //
 // Usage: node tools/boot-check.js [--lib dist/playlet-lib.zip] [--seconds 40] [--walk] [--presses 150]
-//                                 [--seed 1] [--keep] [--emulator-only] [--fake-crash]
+//                                 [--seed 1] [--keep] [--emulator-only] [--fake-crash] [--kid-lock]
 // --fake-crash starts the app as if the last run had crashed (tests the crash report).
 // npm run test:boot (startup only), npm run test:walk (startup + walkthrough)
 
@@ -28,6 +28,7 @@ function parseArgs() {
         else if (argv[i] === "--emulator-only") args.emulatorOnly = true;
         else if (argv[i] === "--walk") args.walk = true;
         else if (argv[i] === "--fake-crash") args.fakeCrash = true;
+        else if (argv[i] === "--kid-lock") args.kidLock = true;
         else if (argv[i] === "--presses") args.presses = parseInt(argv[++i], 10);
         else if (argv[i] === "--seed") args.seed = parseInt(argv[++i], 10);
         else throw new Error(`Unknown argument ${argv[i]}`);
@@ -42,6 +43,16 @@ const FAKE_CRASH = `{
         mem_limit: 300000
         console_log: "Type Mismatch.: Provided arguments don't match doesExist's signature. (runtime error &h18) in pkg:/source/utils/Theme.brs(34)" + Chr(10) + "Backtrace:" + Chr(10) + "#3  Function theme_publish(scene As Object, preferences As Object) As Object" + Chr(10) + "   file/line: pkg:/source/utils/Theme.brs(34)" + Chr(10) + "#2  Function mainscenecontainerchanged() As Dynamic" + Chr(10) + "   file/line: pkg:/components/MainScene.brs(39)"
     }`;
+
+// --kid-lock: Kid lock on with PIN 1234 (hashed as KidLock.Hash does), so videos need the PIN.
+const KID_LOCK_PIN = "1234";
+function kidLockCode(on) {
+    const hash = require("crypto").createHash("sha256").update("playlet-kid-lock:" + KID_LOCK_PIN).digest("hex");
+    const value = on ? `FormatJson({ pin: "${hash}" })` : "";
+    return on
+        ? `kidSection = CreateObject("roRegistrySection", "Playlet") : kidSection.Write("kid_lock", ${value}) : kidSection.Flush()`
+        : `kidSection = CreateObject("roRegistrySection", "Playlet") : kidSection.Delete("kid_lock") : kidSection.Flush()`;
+}
 
 // Stands in for playlet-app's BootstrapScene: the globals it sets, then MainScene from the lib.
 const TEST_SCENE = `<?xml version="1.0" encoding="utf-8" ?>
@@ -63,6 +74,7 @@ sub init()
     m.global.addFields({ loadingIndicator: loadingIndicator })
     m.top.playletLibLoadedUrl = { type: "update-zip", link: "https://example.invalid/playlet-lib.zip" }
     __LAST_EXIT_INFO__
+    __KID_LOCK__
     m.top.findNode("MainSceneContainer").createChild("MainScene")
     m.top.libSceneCreated = true
     print "BOOT CHECK: MainScene created"
@@ -73,6 +85,47 @@ sub init()
     m.stateTimer.observeField("fire", "ReportState")
     m.stateTimer.control = "start"
     m.top.observeField("exitChannel", "OnExitChannel")
+    __KID_LOCK_TEST__
+end sub
+
+' --kid-lock: start a video (as a phone would), check the PIN is asked and no player opens, then give the PIN
+' and check the video opens.
+sub KidLockTestStart()
+    video = CreateObject("roSGNode", "ContentNode")
+    video.addFields({ videoId: "dQw4w9WgXcQ", title: "Kid lock test", type: "video" })
+    m.top.findNode("VideoQueue").playVideo = video
+    m.kidTimer = m.top.createChild("Timer")
+    m.kidTimer.duration = 2
+    m.kidTimer.observeField("fire", "KidLockTestPin")
+    m.kidTimer.control = "start"
+end sub
+
+sub KidLockTestPin()
+    container = m.top.findNode("VideoContainer")
+    playerOpen = container <> invalid and container.getChildCount() > 0
+    dialog = m.top.dialog
+    title = ""
+    if dialog <> invalid and dialog.hasField("title") then title = dialog.title
+    print "BOOT CHECK KIDLOCK: before the PIN: player=" + playerOpen.toStr() + " dialog=" + Chr(34) + title + Chr(34)
+    if dialog = invalid then return
+    if dialog.hasField("pin")
+        dialog.pin = "${KID_LOCK_PIN}"
+    else if dialog.hasField("pinPad") and dialog.pinPad <> invalid
+        dialog.pinPad.pin = "${KID_LOCK_PIN}"
+    else if dialog.hasField("text")
+        dialog.text = "${KID_LOCK_PIN}"
+    end if
+    dialog.buttonSelected = 0
+    m.kidTimer.unobserveField("fire")
+    m.kidTimer.observeField("fire", "KidLockTestAfter")
+    m.kidTimer.control = "start"
+end sub
+
+sub KidLockTestAfter()
+    container = m.top.findNode("VideoContainer")
+    playerOpen = container <> invalid and container.getChildCount() > 0
+    print "BOOT CHECK KIDLOCK: after the PIN: player=" + playerOpen.toStr()
+    m.top.findNode("VideoQueue").closePlayer = true
 end sub
 
 ' The real launcher closes the app here; the check keeps going.
@@ -108,9 +161,9 @@ sub ReportState()
         focused = node.focusedChild
         if focused = invalid or focused.isSameNode(node) then exit for
         name = focused.subtype()
-        if name = "SimpleDialog" and focused.hasField("title")
+        if Instr(1, name, "Dialog") > 0 and focused.hasField("title") and dialogTitle = ""
             dialogTitle = " dialog=" + Chr(34) + focused.title + Chr(34)
-            if focused.hasField("message") and type(focused.message) = "roArray"
+            if focused.hasField("message") and (type(focused.message) = "roArray" or type(focused.message) = "roSGNodeArray")
                 dialogTitle = dialogTitle + " text=" + Chr(34) + focused.message.join(" | ").Left(400) + Chr(34)
             end if
         end if
@@ -212,7 +265,7 @@ function emulatorShims(xml) {
     return xml.replace(/<field\b(?=[^>]*\btype="vector2d")(?![^>]*\bvalue=)([^>]*?)(\s*\/?>)/g, '<field$1 value="[0,0]"$2');
 }
 
-async function buildChannel(libZipPath, seconds, fakeCrash) {
+async function buildChannel(libZipPath, seconds, fakeCrash, kidLock) {
     const lib = await JSZip.loadAsync(fs.readFileSync(libZipPath));
     const out = new JSZip();
     const code = {};
@@ -234,7 +287,7 @@ async function buildChannel(libZipPath, seconds, fakeCrash) {
         }
     }
     out.file("manifest", manifest(libManifest));
-    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : ""));
+    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : "").replace("__KID_LOCK__", kidLockCode(kidLock)).replace("__KID_LOCK_TEST__", kidLock ? `m.kidStart = m.top.createChild("Timer") : m.kidStart.duration = 8 : m.kidStart.observeField("fire", "KidLockTestStart") : m.kidStart.control = "start"` : ""));
     out.file("source/BootCheckMain.brs", mainBrs(seconds));
     return { zip: await out.generateAsync({ type: "nodebuffer" }), code, libManifest };
 }
@@ -386,7 +439,7 @@ async function main() {
             // guided part: up to ~25 s a screen; then the random presses
             seconds = Math.max(args.seconds, 15 + navScreens.length * 25 + 30 + Math.ceil(randomSteps.reduce((t, [, w]) => t + w + 50, 0) / 1000));
         }
-        const { zip, code, libManifest } = await buildChannel(args.lib, seconds, args.fakeCrash);
+        const { zip, code, libManifest } = await buildChannel(args.lib, seconds, args.fakeCrash, args.kidLock);
         const version = ["major_version", "minor_version", "build_version"].map((k) => parseInt((libManifest.match(new RegExp(`^${k}=(\\d+)`, "m")) || [0, 0])[1], 10)).join(".");
         console.log(`Boot check: playlet-lib ${version} from ${args.lib}`);
 
@@ -422,6 +475,20 @@ async function main() {
         const errors = output.split("\n").filter((l) => /BRIGHTSCRIPT: ERROR/.test(l));
         if (errors.length > 0) {
             console.log(`Emulator warnings (not fatal):\n  ${errors.slice(0, 10).join("\n  ")}`);
+        }
+        if (args.kidLock) {
+            const before = (output.match(/BOOT CHECK KIDLOCK: before the PIN: (.*)/) || [0, ""])[1];
+            const after = (output.match(/BOOT CHECK KIDLOCK: after the PIN: (.*)/) || [0, ""])[1];
+            const asked = before.includes("player=false") && before.includes('dialog="Kid lock"');
+            const opened = after.includes("player=true");
+            console.log(`Kid lock: before the PIN ${before || "(not reached)"}; after it ${after || "(not reached)"}`);
+            if (!asked || !opened) {
+                console.error(`FAILED: Kid lock ${!asked ? "did not stop the video and ask for the PIN" : "did not let the video open after the right PIN"}`);
+                console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);
+                args.keep = true;
+                process.exitCode = 1;
+                return;
+            }
         }
         if (walk) {
             const screens = new Set();

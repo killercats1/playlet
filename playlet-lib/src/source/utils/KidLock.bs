@@ -2,8 +2,9 @@ import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
 
-' Kid lock (Settings, Miscellaneous): a 4-digit PIN guards Settings, and an optional daily watch-time limit
-' stops videos once it's used up (the PIN gives 30 more minutes). The PIN is kept hashed in the registry.
+' Kid lock (Settings, Miscellaneous): a 4-digit PIN guards Settings and (unless turned off) opening videos, and
+' an optional daily watch-time limit stops videos once it's used up (the PIN gives 30 more minutes). The PIN is
+' kept hashed in the registry.
 namespace KidLock
 
     const LOCK_KEY = "kid_lock"
@@ -15,7 +16,8 @@ namespace KidLock
         if not IsAssociativeArray(saved)
             saved = {}
         end if
-        return { pin: ValidString(saved.pin), limit: ValidInt(saved.limit) }
+        ' videos need the PIN unless that was turned off
+        return { pin: ValidString(saved.pin), limit: ValidInt(saved.limit), videos: saved.videos <> false }
     end function
 
     function Save(lock as object) as void
@@ -48,6 +50,18 @@ namespace KidLock
     function TurnOff() as void
         RegistryUtils.Delete(LOCK_KEY)
         RegistryUtils.Delete(TIME_KEY)
+    end function
+
+    ' Videos only open after the PIN (asked when a video starts with no player open)
+    function VideosNeedPin() as boolean
+        lock = KidLock.Load()
+        return lock.pin <> "" and lock.videos
+    end function
+
+    function SetVideosNeedPin(on as boolean) as void
+        lock = KidLock.Load()
+        lock.videos = on
+        KidLock.Save(lock)
     end function
 
     ' minutes a day, 0 = no limit

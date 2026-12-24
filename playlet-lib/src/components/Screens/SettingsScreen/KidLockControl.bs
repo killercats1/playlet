@@ -3,7 +3,8 @@ import "pkg:/source/utils/FocusManagement.bs"
 import "pkg:/source/utils/KidLock.bs"
 import "pkg:/source/utils/Locale.bs"
 
-' Settings button: turn Kid lock on (pick a PIN), change the PIN, set the daily limit, or turn it off.
+' Settings button: turn Kid lock on (pick a PIN), change the PIN, choose whether videos need the PIN, set the
+' daily limit, or turn it off.
 function Init()
     m.top.focusable = true
     m.top.itemSpacings = [8]
@@ -28,10 +29,17 @@ function OnButtonSelected() as void
         AskNewPin()
         return
     end if
+    videos = KidLock.VideosNeedPin()
+    message = Tr(Locale.KidLock.IsOnMessage)
+    videosButton = Tr(Locale.KidLock.VideosNeedPinOff)
+    if videos
+        message = Tr(Locale.KidLock.IsOnMessageVideos)
+        videosButton = Tr(Locale.KidLock.VideosNeedPinOn)
+    end if
     dialog = DialogUtils.ShowDialogEx({
         title: Tr(Locale.KidLock.Title)
-        message: Tr(Locale.KidLock.IsOnMessage)
-        buttons: [Tr(Locale.KidLock.ChangePin), Tr(Locale.KidLock.DailyLimit).Replace("%1", LimitText(KidLock.LimitMinutes())), Tr(Locale.KidLock.TurnOff), Tr(Locale.Buttons.Close)]
+        message: message
+        buttons: [Tr(Locale.KidLock.ChangePin), videosButton, Tr(Locale.KidLock.DailyLimit).Replace("%1", LimitText(KidLock.LimitMinutes())), Tr(Locale.KidLock.TurnOff), Tr(Locale.Buttons.Close)]
     })
     if dialog <> invalid
         dialog.observeFieldScoped("buttonSelected", FuncName(OnMenuChoice))
@@ -46,6 +54,9 @@ function OnMenuChoice(event as object) as void
     if index = 0
         AskNewPin()
     else if index = 1
+        KidLock.SetVideosNeedPin(not KidLock.VideosNeedPin())
+        OnButtonSelected()
+    else if index = 2
         buttons = []
         for each minutes in m.limits
             buttons.Push(LimitText(minutes))
@@ -58,7 +69,7 @@ function OnMenuChoice(event as object) as void
         if limitDialog <> invalid
             limitDialog.observeFieldScoped("buttonSelected", FuncName(OnLimitChoice))
         end if
-    else if index = 2
+    else if index = 3
         KidLock.TurnOff()
         DialogUtils.ShowDialogEx({
             title: Tr(Locale.KidLock.Title)

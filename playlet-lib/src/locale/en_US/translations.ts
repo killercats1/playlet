@@ -2009,6 +2009,22 @@
         <translation>Kid lock is on: Settings needs the PIN.</translation>
     </message>
     <message>
+        <source>Kid lock is on: Settings and videos need the PIN. After the PIN, videos play until the player is closed.</source>
+        <translation>Kid lock is on: Settings and videos need the PIN. After the PIN, videos play until the player is closed.</translation>
+    </message>
+    <message>
+        <source>Enter the Kid lock PIN to watch.</source>
+        <translation>Enter the Kid lock PIN to watch.</translation>
+    </message>
+    <message>
+        <source>Videos need the PIN: on</source>
+        <translation>Videos need the PIN: on</translation>
+    </message>
+    <message>
+        <source>Videos need the PIN: off</source>
+        <translation>Videos need the PIN: off</translation>
+    </message>
+    <message>
         <source>Change PIN</source>
         <translation>Change PIN</translation>
     </message>
@@ -2061,8 +2077,8 @@
         <translation>The two PINs are different. Nothing was changed.</translation>
     </message>
     <message>
-        <source>Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here.</source>
-        <translation>Kid lock is on. Settings now needs the PIN, and you can set a daily watch-time limit here.</translation>
+        <source>Kid lock is on. Settings and videos now need the PIN. Here you can let videos open without it, or set a daily watch-time limit.</source>
+        <translation>Kid lock is on. Settings and videos now need the PIN. Here you can let videos open without it, or set a daily watch-time limit.</translation>
     </message>
     <message>
         <source>Time is up for today</source>

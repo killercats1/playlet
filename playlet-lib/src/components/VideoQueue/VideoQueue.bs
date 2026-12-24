@@ -1,5 +1,6 @@
 #const USE_DEV_PLAYER = true
 
+import "pkg:/components/Dialog/DialogUtils.bs"
 import "pkg:/components/JobSystem/Jobs.bs"
 import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/components/Services/Invidious/InvidiousToContentNode.bs"
@@ -7,6 +8,8 @@ import "pkg:/components/Services/LoungeService/LoungeMessages.bs"
 import "pkg:/components/VideoFeed/FeedLoadState.bs"
 import "pkg:/components/VideoQueue/Notifications/VideoQueueNotificationUtils.bs"
 import "pkg:/source/utils/FocusManagement.bs"
+import "pkg:/source/utils/KidLock.bs"
+import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/MathUtils.bs"
 import "VideoQueueFunctions.bs"
@@ -20,6 +23,8 @@ function Init()
     m.shortsAttempts = 0
     m.sleepTimer = m.top.findNode("SleepTimer")
     m.sleepTimer.ObserveField("fire", FuncName(OnSleepTimerFire))
+    m.kidWatchUnlocked = false
+    m.kidPinDialog = invalid
 end function
 
 ' Sleep timer (the player's moon button): it lives here, not in the player, so it keeps counting across videos.
@@ -201,6 +206,14 @@ function OnPlay() as void
         RemovePlayer()
     end if
 
+    ' Kid lock: no video opens without the PIN. Once given, videos (next, autoplay, the queue) play until the
+    ' player is closed. This is the one place every video starts: browsing, the phone, casting and autoplay.
+    if not m.kidWatchUnlocked and KidLock.VideosNeedPin()
+        m.top.nowPlaying = invalid
+        AskKidLockPin()
+        return
+    end if
+
     player = CreateVideoPlayer()
     if player = invalid
         m.top.nowPlaying = invalid
@@ -209,6 +222,44 @@ function OnPlay() as void
     player@.PlayWithContent(videoNode)
     m.top.player = player
     m.top.nowPlaying = videoNode
+end function
+
+function AskKidLockPin() as void
+    if m.kidPinDialog <> invalid
+        return
+    end if
+    m.kidPinDialog = KidLock.ShowPinDialog(m.top, Tr(Locale.KidLock.Title), Tr(Locale.KidLock.EnterPinToWatch), [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)])
+    m.kidPinDialog.observeFieldScoped("buttonSelected", FuncName(OnKidLockPin))
+    m.kidPinDialog.observeFieldScoped("wasClosed", FuncName(OnKidLockPinClosed))
+end function
+
+function OnKidLockPin(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.unobserveFieldScoped("wasClosed")
+    m.kidPinDialog = invalid
+    pin = KidLock.ReadPin(dialog)
+    dialog.close = true
+    if event.getData() <> 0
+        return
+    end if
+    if not KidLock.CheckPin(pin)
+        DialogUtils.ShowDialogEx({
+            title: Tr(Locale.KidLock.Title)
+            message: Tr(Locale.KidLock.WrongPin)
+        })
+        return
+    end if
+    m.kidWatchUnlocked = true
+    OnPlay()
+end function
+
+' Back on the PIN dialog: nothing plays
+function OnKidLockPinClosed(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.unobserveFieldScoped("wasClosed")
+    m.kidPinDialog = invalid
 end function
 
 function OnPause() as void
@@ -270,6 +321,8 @@ function OnRestartQueue() as void
 end function
 
 function OnClosePlayer() as void
+    ' closing the player locks videos again (Kid lock)
+    m.kidWatchUnlocked = false
     if RemovePlayer()
         m.top.loungeService.outgoingMessages = [LoungeMessages.NowPlaying(invalid), LoungeMessages.OnStateChange(invalid)]
     end if

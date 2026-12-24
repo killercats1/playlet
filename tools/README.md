@@ -23,5 +23,5 @@ played. Where the emulator differs from a Roku in a way that would fake a crash,
 patched to act like the TV (`emulatorShims`: unset vector2d fields read as [0, 0]).
 
 Other options: `--lib <zip>`, `--seconds <n>`, `--keep` (keep the emulator log),
-`--emulator-only`, `--fake-crash` (start as if the last run crashed, to test the crash report),
+`--emulator-only`, `--fake-crash` (start as if the last run crashed, to test the crash report), `--kid-lock` (Kid lock on with PIN 1234: a video started as from a phone must ask for the PIN and not open, then open once the PIN is given; the publish script runs this too),
 and `BOOT_CHECK_LOG_LEVEL=debug` for the emulator's own trace.

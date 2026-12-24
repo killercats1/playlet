@@ -21,6 +21,11 @@ if [ "${SKIP_BOOT_CHECK:-}" != "1" ]; then
         echo "Not published: $zip failed the boot check (tools/boot-check.js)" >&2
         exit 1
     fi
+    # and with Kid lock on: a video must not open without the PIN, and must open with it
+    if ! node tools/boot-check.js --kid-lock --seconds 30 --lib "$zip"; then
+        echo "Not published: $zip failed the Kid lock check (tools/boot-check.js --kid-lock)" >&2
+        exit 1
+    fi
 fi
 version=$(node -p "require('./package.json').version")
 sha=$(git rev-parse --short HEAD)
