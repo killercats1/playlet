@@ -11,12 +11,23 @@ function Init()
     if profilesService <> invalid
         m.profilesService = profilesService
         profilesService.observeField("currentProfile", FuncName(OnCurrentProfile))
+        profilesService.observeField("guestMode", FuncName(OnCurrentProfile))
         OnCurrentProfile()
     end if
 end function
 
 function OnCurrentProfile() as void
     currentProfile = m.profilesService.currentProfile
+    if currentProfile = invalid and m.profilesService.guestMode = true
+        ' guest mode with no account: an orange "G"
+        m.circlePosterInner.uri = "pkg:/images/white-circle.png"
+        ' bs:disable-next-line LINT3023
+        m.circlePosterInner.blendColor = "#FFB74DFF"
+        m.letterLabel.text = "G"
+        m.circlePoster.visible = true
+        m.buttonIcon.visible = false
+        return
+    end if
     if currentProfile = invalid
         m.circlePoster.visible = false
         m.buttonIcon.visible = true

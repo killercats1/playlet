@@ -686,6 +686,19 @@ namespace Locale
     end enum
 
     @locale
+    enum GuestMode
+        Title = "Guest mode"
+        Leave = "Leave guest mode"
+        TurnOn = "Turn on guest mode"
+        Explain = "For visitors: Playlet is used without your accounts. Searches and what they watch aren't saved, and your search history, Spotify and Wrapped stay private. Accounts guests sign in to are signed out when guest mode ends."
+        TurnedOn = "Guest mode is on. Your account comes back when you leave guest mode here on the Profile screen."
+        LeaveExplain = "Your account and history come back, and accounts guests signed in to are signed out."
+        EnterPinToLeave = "Enter the Kid lock PIN to leave guest mode."
+        NotInGuestMode = "That's the owner's account. Leave guest mode on the Profile screen to use it."
+        Badge = "Guest"
+    end enum
+
+    @locale
     enum PartyQueue
         Title = "Party queue"
         Description = "Friends add songs and videos from their phones"

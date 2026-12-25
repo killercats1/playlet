@@ -12,6 +12,18 @@ function OnContentSet() as void
         return
     end if
 
+    if content.type = "guest"
+        m.top.circlePosterInnerUri = "pkg:/images/icons/user-200.png"
+        m.top.backendTypePosterUri = ""
+        ' bs:disable-next-line LINT3023
+        m.top.circlePosterInnerBlendColor = "#FFB74DFF"
+        m.top.letter = ""
+        m.top.username = content.username
+        m.top.serverUrl = ""
+        m.top.crownVisible = content.isSelected
+        return
+    end if
+
     if content.type = "login"
         m.top.circlePosterInnerUri = "pkg:/images/icons/user-200.png"
         m.top.backendTypePosterUri = ""

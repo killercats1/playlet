@@ -1,0 +1,70 @@
+import "pkg:/source/utils/RegistryUtils.bs"
+import "pkg:/source/utils/StringUtils.bs"
+import "pkg:/source/utils/Types.bs"
+
+' Guest mode (Profile screen): a visitor uses Playlet without the owner's accounts or history. While it's on:
+' YouTube is used signed out (or with an account the guest signs in to, which is signed out again when guest mode
+' ends), searches aren't saved and the owner's search history isn't shown, nothing is added to Wrapped, and the
+' owner's Spotify isn't used. It stays on (across restarts) until turned off; with Kid lock, turning it off needs
+' the PIN. ProfilesService does the switching (StartGuestMode, StopGuestMode).
+namespace GuestMode
+
+    const KEY = "guest_mode"
+
+    ' -> invalid when off, else { owner: id of the profile to go back to ("" = none), added: [ids guests signed in] }
+    function Load() as object
+        saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(KEY)))
+        if not IsAssociativeArray(saved) or saved.on <> true
+            return invalid
+        end if
+        added = saved.added
+        if not IsArray(added)
+            added = []
+        end if
+        return { owner: ValidString(saved.owner), added: added }
+    end function
+
+    function IsOn() as boolean
+        return GuestMode.Load() <> invalid
+    end function
+
+    function Start(ownerId as string) as void
+        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: ownerId, added: [] }))
+    end function
+
+    function Stop() as void
+        RegistryUtils.Delete(KEY)
+    end function
+
+    ' a profile a guest signed in to during guest mode
+    function AddGuestProfile(profileId as string) as void
+        state = GuestMode.Load()
+        if state = invalid or GuestMode.IsGuestProfile(profileId)
+            return
+        end if
+        state.added.Push(profileId)
+        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: state.owner, added: state.added }))
+    end function
+
+    function IsGuestProfile(profileId as string) as boolean
+        state = GuestMode.Load()
+        if state = invalid
+            return false
+        end if
+        for each id in state.added
+            if id = profileId
+                return true
+            end if
+        end for
+        return false
+    end function
+
+    function OwnerProfileId() as string
+        state = GuestMode.Load()
+        if state = invalid
+            return ""
+        end if
+        return state.owner
+    end function
+
+end namespace

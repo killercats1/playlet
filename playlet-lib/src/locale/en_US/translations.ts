@@ -2005,6 +2005,42 @@
         <translation>That PIN is not right.</translation>
     </message>
     <message>
+        <source>Guest mode</source>
+        <translation>Guest mode</translation>
+    </message>
+    <message>
+        <source>Leave guest mode</source>
+        <translation>Leave guest mode</translation>
+    </message>
+    <message>
+        <source>Turn on guest mode</source>
+        <translation>Turn on guest mode</translation>
+    </message>
+    <message>
+        <source>For visitors: Playlet is used without your accounts. Searches and what they watch aren't saved, and your search history, Spotify and Wrapped stay private. Accounts guests sign in to are signed out when guest mode ends.</source>
+        <translation>For visitors: Playlet is used without your accounts. Searches and what they watch aren't saved, and your search history, Spotify and Wrapped stay private. Accounts guests sign in to are signed out when guest mode ends.</translation>
+    </message>
+    <message>
+        <source>Guest mode is on. Your account comes back when you leave guest mode here on the Profile screen.</source>
+        <translation>Guest mode is on. Your account comes back when you leave guest mode here on the Profile screen.</translation>
+    </message>
+    <message>
+        <source>Your account and history come back, and accounts guests signed in to are signed out.</source>
+        <translation>Your account and history come back, and accounts guests signed in to are signed out.</translation>
+    </message>
+    <message>
+        <source>Enter the Kid lock PIN to leave guest mode.</source>
+        <translation>Enter the Kid lock PIN to leave guest mode.</translation>
+    </message>
+    <message>
+        <source>That's the owner's account. Leave guest mode on the Profile screen to use it.</source>
+        <translation>That's the owner's account. Leave guest mode on the Profile screen to use it.</translation>
+    </message>
+    <message>
+        <source>Guest</source>
+        <translation>Guest</translation>
+    </message>
+    <message>
         <source>Kid lock is on: Settings needs the PIN.</source>
         <translation>Kid lock is on: Settings needs the PIN.</translation>
     </message>

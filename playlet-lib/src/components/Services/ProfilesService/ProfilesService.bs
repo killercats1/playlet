@@ -4,6 +4,9 @@ import "pkg:/components/JobSystem/JobSystem.bs"
 import "pkg:/source/utils/ArrayUtils.bs"
 import "pkg:/source/utils/ColorUtils.bs"
 import "pkg:/source/utils/CryptoUtils.bs"
+import "pkg:/components/Dialog/DialogUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
+import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
@@ -14,6 +17,35 @@ function Init()
     content = m.top.findNode("ProfilesContent")
     m.top.content = content
     m.profilesContent = content.getChild(0)
+    m.top.guestMode = GuestMode.IsOn()
+    UpdateGuestCard()
+end function
+
+' The Guest mode card on the Profile screen: "Guest mode", or "Leave guest mode" with the crown while it's on.
+' Replaced rather than changed, so the row redraws it.
+function UpdateGuestCard() as void
+    card = m.profilesContent.findNode("GuestModeCard")
+    if card = invalid
+        return
+    end if
+    label = Tr(Locale.GuestMode.Title)
+    if m.top.guestMode
+        label = Tr(Locale.GuestMode.Leave)
+    end if
+    if card.username = label and card.isSelected = m.top.guestMode
+        return
+    end if
+    fresh = CreateObject("roSGNode", "ProfileContentNode")
+    fresh.id = "GuestModeCard"
+    fresh.type = "guest"
+    fresh.username = label
+    fresh.isSelected = m.top.guestMode
+    for i = 0 to m.profilesContent.getChildCount() - 1
+        if m.profilesContent.getChild(i).isSameNode(card)
+            m.profilesContent.replaceChild(fresh, i)
+            return
+        end if
+    end for
 end function
 
 function OnNodeReady()
@@ -76,7 +108,8 @@ function LoadProfilesFromRegistry()
 
     m.profilesContent.insertChildren(profileNodes, 0)
 
-    if not StringUtils.IsNullOrEmpty(userProfiles.currentProfile)
+    ' in guest mode the owner's profile stays unused until guest mode ends
+    if not StringUtils.IsNullOrEmpty(userProfiles.currentProfile) and not m.top.guestMode
         for each profileNode in profileNodes
             if profileNode.id = userProfiles.currentProfile
                 ' Setting current profile will also save the profiles to registry
@@ -155,7 +188,7 @@ function GetProfilesDto(includeAccessToken as boolean) as object
     profileNodes = m.profilesContent.getChildren(-1, 0)
 
     for each profileNode in profileNodes
-        if profileNode.type = "login"
+        if profileNode.type = "login" or profileNode.type = "guest"
             continue for
         end if
 
@@ -191,7 +224,13 @@ function GetProfilesDto(includeAccessToken as boolean) as object
     end for
 
     currentProfile = m.top.currentProfile
-    if currentProfile <> invalid
+    if m.top.guestMode
+        ' saved as the owner's, so it comes back when guest mode ends (and after a restart in guest mode)
+        owner = GuestMode.OwnerProfileId()
+        if owner <> ""
+            userProfiles["currentProfile"] = owner
+        end if
+    else if currentProfile <> invalid
         userProfiles["currentProfile"] = currentProfile.id
     end if
 
@@ -233,6 +272,10 @@ function LoginWithProfile(newProfile as object)
     if isNewProfile
         newProfile.color = ColorUtils.RandomSoftColorHex()
         m.profilesContent.insertChild(newProfile, 0)
+        if m.top.guestMode
+            ' signed out again when guest mode ends
+            GuestMode.AddGuestProfile(newProfile.id)
+        end if
     end if
 
     ' The id-merge above reuses the existing node, which may carry NeedsReauth — re-derive.
@@ -243,6 +286,9 @@ end function
 
 function LogoutWithProfile(profile as object) as void
     if profile = invalid
+        return
+    end if
+    if not GuestMayUse(profile)
         return
     end if
 
@@ -309,6 +355,9 @@ function LogoutWithProfiles(profiles as object) as void
 end function
 
 function SetCurrentProfile(newActiveProfile as object) as void
+    if newActiveProfile <> invalid and not GuestMayUse(newActiveProfile)
+        return
+    end if
     if newActiveProfile = invalid
         RefreshActiveProfileState(invalid)
         m.top.currentProfile = invalid
@@ -326,18 +375,77 @@ function SetCurrentProfile(newActiveProfile as object) as void
     SaveUserProfilesToRegistry(invalid)
 end function
 
+' In guest mode only the accounts guests signed in to can be used or signed out; the owner's stay untouched.
+function GuestMayUse(profile as object) as boolean
+    if not m.top.guestMode or GuestMode.IsGuestProfile(profile.id)
+        return true
+    end if
+    DialogUtils.ShowDialogEx({
+        title: Tr(Locale.GuestMode.Title)
+        message: Tr(Locale.GuestMode.NotInGuestMode)
+    })
+    return false
+end function
+
+' Guest mode on: the owner's account is set aside (kept, and used again when guest mode ends).
+function StartGuestMode(_unused as dynamic) as void
+    if m.top.guestMode
+        return
+    end if
+    owner = ""
+    if m.top.currentProfile <> invalid
+        owner = m.top.currentProfile.id
+    end if
+    GuestMode.Start(owner)
+    m.top.guestMode = true
+    RefreshActiveProfileState(invalid)
+    m.top.currentProfile = invalid
+    m.top.currentProfileChanged = true
+    LogInfo("Guest mode on")
+end function
+
+' Guest mode off: accounts guests signed in to are signed out, and the owner's account is used again.
+function StopGuestMode(_unused as dynamic) as void
+    state = GuestMode.Load()
+    if state = invalid and not m.top.guestMode
+        return
+    end if
+    GuestMode.Stop()
+    m.top.guestMode = false
+
+    if state <> invalid
+        guestProfiles = []
+        for each id in state.added
+            node = m.profilesContent.findNode(id)
+            if node <> invalid
+                guestProfiles.Push(node)
+            end if
+        end for
+        LogoutWithProfiles(guestProfiles)
+    end if
+
+    owner = invalid
+    if state <> invalid and state.owner <> ""
+        owner = m.profilesContent.findNode(state.owner)
+    end if
+    SetCurrentProfile(owner)
+    LogInfo("Guest mode off")
+end function
+
 function RefreshActiveProfileState(activeProfile as object) as void
     allProfiles = m.profilesContent.getChildren(-1, 0)
     if activeProfile = invalid
         for each profile in allProfiles
             profile.isSelected = false
         end for
+        UpdateGuestCard()
         return
     end if
 
     for each profile in allProfiles
         profile.isSelected = profile.id = activeProfile.id
     end for
+    UpdateGuestCard()
 end function
 
 function CreateProfileId(username as string, activeIdentifyToken as string, serverUrl as string) as string

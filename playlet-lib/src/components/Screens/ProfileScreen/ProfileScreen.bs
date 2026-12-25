@@ -4,6 +4,9 @@ import "pkg:/components/Screens/ProfileScreen/BackendTypeSelectionView/BackendTy
 import "pkg:/components/Screens/ProfileScreen/LoginUtils.bs"
 import "pkg:/components/Screens/ProfileScreen/ProfileView/ProfileViewUtils.bs"
 import "pkg:/source/utils/FocusManagement.bs"
+import "pkg:/source/utils/GuestMode.bs"
+import "pkg:/source/utils/KidLock.bs"
+import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
 import "pkg:/source/utils/Types.bs"
@@ -40,6 +43,10 @@ function OnRowItemSelected() as void
     index = m.profileRowList.rowItemSelected[1]
     row = m.profileRowList.content.GetChild(0)
     selectedProfile = row.GetChild(index)
+    if selectedProfile.type = "guest"
+        OnGuestModeSelected()
+        return
+    end if
     if selectedProfile.type = "login"
         backendTypeSelectionView = BackendTypeSelectionViewUtils.Open(m.appController)
         backendTypeSelectionView.observeFieldScoped("selectedBackendType", FuncName(OnBackEndSelected))
@@ -47,6 +54,69 @@ function OnRowItemSelected() as void
     end if
 
     ProfileViewUtils.Open(selectedProfile, m.appController)
+end function
+
+' Guest mode card: turn it on (with a word on what it does), or off (with the Kid lock PIN when there is one).
+function OnGuestModeSelected() as void
+    if not m.profilesService.guestMode
+        dialog = DialogUtils.ShowDialogEx({
+            title: Tr(Locale.GuestMode.Title)
+            message: Tr(Locale.GuestMode.Explain)
+            buttons: [Tr(Locale.GuestMode.TurnOn), Tr(Locale.Buttons.Cancel)]
+        })
+        if dialog <> invalid
+            dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeTurnOn))
+        end if
+        return
+    end if
+
+    if KidLock.IsOn()
+        dialog = KidLock.ShowPinDialog(m.top, Tr(Locale.GuestMode.Title), Tr(Locale.GuestMode.EnterPinToLeave), [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)])
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeLeavePin))
+        return
+    end if
+    dialog = DialogUtils.ShowDialogEx({
+        title: Tr(Locale.GuestMode.Title)
+        message: Tr(Locale.GuestMode.LeaveExplain)
+        buttons: [Tr(Locale.GuestMode.Leave), Tr(Locale.Buttons.Cancel)]
+    })
+    if dialog <> invalid
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeLeave))
+    end if
+end function
+
+function OnGuestModeTurnOn(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.close = true
+    if event.getData() = 0
+        m.profilesService@.StartGuestMode()
+        DialogUtils.ShowDialogEx({ title: Tr(Locale.GuestMode.Title), message: Tr(Locale.GuestMode.TurnedOn) })
+    end if
+end function
+
+function OnGuestModeLeave(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.close = true
+    if event.getData() = 0
+        m.profilesService@.StopGuestMode()
+    end if
+end function
+
+function OnGuestModeLeavePin(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    pin = KidLock.ReadPin(dialog)
+    dialog.close = true
+    if event.getData() <> 0
+        return
+    end if
+    if not KidLock.CheckPin(pin)
+        DialogUtils.ShowDialogEx({ title: Tr(Locale.KidLock.Title), message: Tr(Locale.KidLock.WrongPin) })
+        return
+    end if
+    m.profilesService@.StopGuestMode()
 end function
 
 function OnBackEndSelected(event as object) as void

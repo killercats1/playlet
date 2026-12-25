@@ -1,11 +1,12 @@
 import "pkg:/source/utils/ArrayUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
 
 namespace SearchHistoryUtils
     function Save(preferencesNode as object, q as string, maxItems = 10 as integer) as void
         seachHistoryEnabled = preferencesNode["search_history.enabled"]
-        if not seachHistoryEnabled
+        if not seachHistoryEnabled or GuestMode.IsOn()
             return
         end if
 
@@ -46,7 +47,8 @@ namespace SearchHistoryUtils
 
     function GetAllSaved(preferencesNode as object) as object
         seachHistoryEnabled = preferencesNode["search_history.enabled"]
-        if not seachHistoryEnabled
+        ' guests don't see the owner's searches
+        if not seachHistoryEnabled or GuestMode.IsOn()
             return []
         end if
 

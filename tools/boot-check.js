@@ -8,7 +8,7 @@
 // run of random presses. Any crash fails the check, and the log shows the screen and focus before it.
 //
 // Usage: node tools/boot-check.js [--lib dist/playlet-lib.zip] [--seconds 40] [--walk] [--presses 150]
-//                                 [--seed 1] [--keep] [--emulator-only] [--fake-crash] [--kid-lock]
+//                                 [--seed 1] [--keep] [--emulator-only] [--fake-crash] [--kid-lock] [--guest]
 // --fake-crash starts the app as if the last run had crashed (tests the crash report).
 // npm run test:boot (startup only), npm run test:walk (startup + walkthrough)
 
@@ -29,6 +29,7 @@ function parseArgs() {
         else if (argv[i] === "--walk") args.walk = true;
         else if (argv[i] === "--fake-crash") args.fakeCrash = true;
         else if (argv[i] === "--kid-lock") args.kidLock = true;
+        else if (argv[i] === "--guest") args.guest = true;
         else if (argv[i] === "--presses") args.presses = parseInt(argv[++i], 10);
         else if (argv[i] === "--seed") args.seed = parseInt(argv[++i], 10);
         else throw new Error(`Unknown argument ${argv[i]}`);
@@ -75,6 +76,7 @@ sub init()
     m.top.playletLibLoadedUrl = { type: "update-zip", link: "https://example.invalid/playlet-lib.zip" }
     __LAST_EXIT_INFO__
     __KID_LOCK__
+    __GUEST_SETUP__
     m.top.findNode("MainSceneContainer").createChild("MainScene")
     m.top.libSceneCreated = true
     print "BOOT CHECK: MainScene created"
@@ -86,6 +88,42 @@ sub init()
     m.stateTimer.control = "start"
     m.top.observeField("exitChannel", "OnExitChannel")
     __KID_LOCK_TEST__
+    __GUEST_TEST__
+end sub
+
+' --guest: with a (fake) signed-in owner, guest mode on must set the account aside, and off must bring it back.
+sub GuestTestSetup()
+    section = CreateObject("roRegistrySection", "Playlet")
+    section.Delete("guest_mode")
+    section.Write("search_history", FormatJson(["owner search"]))
+    section.Write("user_profiles", FormatJson({ __version: 1, currentProfile: "v1:bootcheck", profiles: [{ id: "v1:bootcheck", type: "youtube", username: "Owner", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#FF0000FF" }] }))
+    section.Flush()
+end sub
+
+sub GuestTestStart()
+    profiles = m.top.findNode("ProfilesService")
+    before = "none"
+    if profiles.currentProfile <> invalid then before = profiles.currentProfile.username
+    profiles.callFunc("StartGuestMode", invalid)
+    during = "none"
+    if profiles.currentProfile <> invalid then during = profiles.currentProfile.username
+    card = profiles.content.getChild(0).findNode("GuestModeCard")
+    registry = CreateObject("roRegistrySection", "Playlet")
+    print "BOOT CHECK GUEST: on: before=" + before + " during=" + during + " guestMode=" + profiles.guestMode.toStr() + " card=" + Chr(34) + card.username + Chr(34) + " saved=" + registry.Exists("guest_mode").toStr()
+    m.guestTimer = m.top.createChild("Timer")
+    m.guestTimer.duration = 2
+    m.guestTimer.observeField("fire", "GuestTestStop")
+    m.guestTimer.control = "start"
+end sub
+
+sub GuestTestStop()
+    profiles = m.top.findNode("ProfilesService")
+    profiles.callFunc("StopGuestMode", invalid)
+    after = "none"
+    if profiles.currentProfile <> invalid then after = profiles.currentProfile.username
+    card = profiles.content.getChild(0).findNode("GuestModeCard")
+    registry = CreateObject("roRegistrySection", "Playlet")
+    print "BOOT CHECK GUEST: off: after=" + after + " guestMode=" + profiles.guestMode.toStr() + " card=" + Chr(34) + card.username + Chr(34) + " saved=" + registry.Exists("guest_mode").toStr()
 end sub
 
 ' --kid-lock: start a video (as a phone would), check the PIN is asked and no player opens, then give the PIN
@@ -244,8 +282,21 @@ function findShadowedVariables(files) {
     ];
     const problems = [];
     for (const [name, text] of Object.entries(files)) {
+        // parameters of the function being read: a parameter swapped for Ns_<same name> is always the bug, even
+        // where the line looks like a function table entry ({ owner: Ns_Owner })
+        let params = new Set();
         text.split("\n").forEach((line, i) => {
             const code = line.split("'")[0].replace(/"[^"]*"/g, '""');
+            const header = code.match(/^\s*(?:function|sub)\s+\w+\s*\(([^)]*)\)/i);
+            if (header) {
+                params = new Set([...header[1].matchAll(/(\w+)\s+as\b|(\w+)\s*(?:=|,|$)/gi)].map((m) => (m[1] || m[2] || "").toLowerCase()).filter(Boolean));
+                return;
+            }
+            const swapped = [...code.matchAll(/\b\w+?_(\w+)\b(?!\s*\()/g)].find((m) => defined.has(m[0].toLowerCase()) && params.has(m[1].toLowerCase()));
+            if (swapped) {
+                problems.push(`${name}:${i + 1}: ${line.trim()}`);
+                return;
+            }
             if (/^\s*(function|sub)\b/i.test(code) || allowed.some((re) => re.test(line))) return;
             for (const m of code.matchAll(/\b(\w+_\w+)\b(?!\s*\()/g)) {
                 if (defined.has(m[1].toLowerCase())) {
@@ -265,7 +316,7 @@ function emulatorShims(xml) {
     return xml.replace(/<field\b(?=[^>]*\btype="vector2d")(?![^>]*\bvalue=)([^>]*?)(\s*\/?>)/g, '<field$1 value="[0,0]"$2');
 }
 
-async function buildChannel(libZipPath, seconds, fakeCrash, kidLock) {
+async function buildChannel(libZipPath, seconds, fakeCrash, kidLock, guest) {
     const lib = await JSZip.loadAsync(fs.readFileSync(libZipPath));
     const out = new JSZip();
     const code = {};
@@ -287,7 +338,7 @@ async function buildChannel(libZipPath, seconds, fakeCrash, kidLock) {
         }
     }
     out.file("manifest", manifest(libManifest));
-    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : "").replace("__KID_LOCK__", kidLockCode(kidLock)).replace("__KID_LOCK_TEST__", kidLock ? `m.kidStart = m.top.createChild("Timer") : m.kidStart.duration = 8 : m.kidStart.observeField("fire", "KidLockTestStart") : m.kidStart.control = "start"` : ""));
+    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : "").replace("__KID_LOCK__", kidLockCode(kidLock)).replace("__GUEST_SETUP__", guest ? "GuestTestSetup()" : "").replace("__GUEST_TEST__", guest ? `m.guestStart = m.top.createChild("Timer") : m.guestStart.duration = 8 : m.guestStart.observeField("fire", "GuestTestStart") : m.guestStart.control = "start"` : "").replace("__KID_LOCK_TEST__", kidLock ? `m.kidStart = m.top.createChild("Timer") : m.kidStart.duration = 8 : m.kidStart.observeField("fire", "KidLockTestStart") : m.kidStart.control = "start"` : ""));
     out.file("source/BootCheckMain.brs", mainBrs(seconds));
     return { zip: await out.generateAsync({ type: "nodebuffer" }), code, libManifest };
 }
@@ -439,7 +490,7 @@ async function main() {
             // guided part: up to ~25 s a screen; then the random presses
             seconds = Math.max(args.seconds, 15 + navScreens.length * 25 + 30 + Math.ceil(randomSteps.reduce((t, [, w]) => t + w + 50, 0) / 1000));
         }
-        const { zip, code, libManifest } = await buildChannel(args.lib, seconds, args.fakeCrash, args.kidLock);
+        const { zip, code, libManifest } = await buildChannel(args.lib, seconds, args.fakeCrash, args.kidLock, args.guest);
         const version = ["major_version", "minor_version", "build_version"].map((k) => parseInt((libManifest.match(new RegExp(`^${k}=(\\d+)`, "m")) || [0, 0])[1], 10)).join(".");
         console.log(`Boot check: playlet-lib ${version} from ${args.lib}`);
 
@@ -475,6 +526,20 @@ async function main() {
         const errors = output.split("\n").filter((l) => /BRIGHTSCRIPT: ERROR/.test(l));
         if (errors.length > 0) {
             console.log(`Emulator warnings (not fatal):\n  ${errors.slice(0, 10).join("\n  ")}`);
+        }
+        if (args.guest) {
+            const on = (output.match(/BOOT CHECK GUEST: on: (.*)/) || [0, ""])[1];
+            const off = (output.match(/BOOT CHECK GUEST: off: (.*)/) || [0, ""])[1];
+            console.log(`Guest mode: ${on || "(on not reached)"}; ${off || "(off not reached)"}`);
+            const okOn = on.includes("before=Owner") && on.includes("during=none") && on.includes("guestMode=true") && on.includes('card="Leave guest mode"') && on.includes("saved=true");
+            const okOff = off.includes("after=Owner") && off.includes("guestMode=false") && off.includes('card="Guest mode"') && off.includes("saved=false");
+            if (!okOn || !okOff) {
+                console.error(`FAILED: guest mode ${!okOn ? "did not set the owner's account aside" : "did not bring the owner's account back"}`);
+                console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);
+                args.keep = true;
+                process.exitCode = 1;
+                return;
+            }
         }
         if (args.kidLock) {
             const before = (output.match(/BOOT CHECK KIDLOCK: before the PIN: (.*)/) || [0, ""])[1];

@@ -1,6 +1,7 @@
 import "pkg:/components/Services/Innertube/InnertubeService.bs"
 import "pkg:/components/Services/Innertube/MusicSearch.bs"
 import "pkg:/source/services/HttpClient.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
@@ -39,7 +40,11 @@ namespace Spotify
         return CreateObject("roRegex", "^[0-9a-fA-F]{32}$", "").IsMatch(clientId)
     end function
 
+    ' Guest mode: the owner's Spotify isn't used or changed (it looks signed out).
     function ReadTokens() as object
+        if GuestMode.IsOn()
+            return invalid
+        end if
         tokens = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(KEY_TOKENS, REGISTRY_SECTION)))
         if not IsAssociativeArray(tokens) or StringUtils.IsNullOrEmpty(tokens.refresh_token)
             return invalid
@@ -68,6 +73,9 @@ namespace Spotify
     end function
 
     function Disconnect() as void
+        if GuestMode.IsOn()
+            return
+        end if
         RegistryUtils.Delete(KEY_TOKENS, REGISTRY_SECTION)
         RegistryUtils.Delete(KEY_PENDING, REGISTRY_SECTION)
         MarkChanged()
@@ -165,6 +173,9 @@ namespace Spotify
             expiresIn = 3600
         end if
         tokens.expires_at = CreateObject("roDateTime").AsSeconds() + expiresIn
+        if GuestMode.IsOn()
+            return tokens
+        end if
         RegistryUtils.Write(KEY_TOKENS, FormatJson(tokens), REGISTRY_SECTION)
         return tokens
     end function

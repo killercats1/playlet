@@ -1,3 +1,4 @@
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
@@ -15,7 +16,7 @@ namespace Wrapped
     const MIN_SECONDS = 30
 
     function Record(title as string, author as string, seconds as integer, isMusic as boolean) as void
-        if seconds < Wrapped.MIN_SECONDS or title = ""
+        if seconds < Wrapped.MIN_SECONDS or title = "" or GuestMode.IsOn()
             return
         end if
         year = CreateObject("roDateTime").GetYear()
