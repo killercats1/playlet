@@ -1,0 +1,71 @@
+# Home in guest mode with no account (source/utils/GuestMode.bs): rows that need no sign-in, in place of the
+# owner's layout (whose rows are mostly the owner's account). YouTube's topic pages and trending lists.
+- title: Trending - Music
+  id: guest_trending_music
+  feedSources:
+    - id: guest_trending_music
+      title: Trending - Music
+      apiType: Invidious
+      endpoint: trending
+      queryParams:
+        type: Music
+
+- title: Trending - Gaming
+  id: guest_trending_gaming
+  feedSources:
+    - id: guest_trending_gaming
+      title: Trending - Gaming
+      apiType: Invidious
+      endpoint: trending
+      queryParams:
+        type: Gaming
+
+- title: Trending - Live
+  id: guest_trending_livestreams
+  feedSources:
+    - id: guest_trending_livestreams
+      title: Trending - Live
+      apiType: Invidious
+      endpoint: trending
+      queryParams:
+        type: Livestreams
+
+- title: News
+  id: guest_news
+  feedSources:
+    - id: guest_news
+      title: News
+      apiType: Invidious
+      endpoint: channel_featured
+      pathParams:
+        ucid: UCYfdidRxbB8Qhf0Nx7ioOYw
+
+- title: Sports
+  id: guest_sports
+  feedSources:
+    - id: guest_sports
+      title: Sports
+      apiType: Invidious
+      endpoint: channel_featured
+      pathParams:
+        ucid: UCEgdi0XIXXZ-qJOFPf4JSKw
+
+- title: Music
+  id: guest_music
+  feedSources:
+    - id: guest_music
+      title: Music
+      apiType: Invidious
+      endpoint: channel_featured
+      pathParams:
+        ucid: UC-9-kyTW8ZkZNDHQJ6FgpwQ
+
+- title: Learning
+  id: guest_learning
+  feedSources:
+    - id: guest_learning
+      title: Learning
+      apiType: Invidious
+      endpoint: channel_featured
+      pathParams:
+        ucid: UCtFRv9O2AHqOZjjynzrv-xg

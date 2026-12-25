@@ -53,6 +53,10 @@ function OnNodeReady()
         if profilesService <> invalid
             profilesService.observeFieldScoped("currentProfile", FuncName(OnCurrentProfileForSignIn))
             OnCurrentProfileForSignIn()
+            ' guest mode with no account has its own rows (OnHomeLayoutChange)
+            profilesService.observeFieldScoped("guestMode", FuncName(OnGuestHomeChange))
+            profilesService.observeFieldScoped("currentProfileChanged", FuncName(OnGuestHomeChange))
+            m.guestHome = IsGuestHome()
         end if
     end if
     OnHomeLayoutChange()
@@ -132,10 +136,40 @@ function ShowUpdatedCard() as void
     })
 end function
 
+' Guest mode with no account: the owner's layout is mostly the owner's account, so Home shows rows that need no
+' sign-in (config/guest_home_layout.yaml), without the topic chips (they change the account's Recommended).
+function IsGuestHome() as boolean
+    if not m.top.useHomeLayout
+        return false
+    end if
+    profilesService = m.rowList.profilesService
+    return profilesService <> invalid and profilesService.guestMode = true and profilesService.currentProfile = invalid
+end function
+
+function OnGuestHomeChange() as void
+    guestHome = IsGuestHome()
+    if guestHome = ValidBool(m.guestHome)
+        return
+    end if
+    m.guestHome = guestHome
+    OnHomeLayoutChange()
+end function
+
 function OnHomeLayoutChange() as void
     preferences = invalid
     if m.top.useHomeLayout
         preferences = m.preferences
+    end if
+    if IsGuestHome()
+        m.rowList.feeds = HomeScreenUtils.GetFeed("libpkg:/config/guest_home_layout.yaml", invalid)
+        if m.chipBar <> invalid
+            m.chipBar.chips = []
+        end if
+        m.loadedAt = CreateObject("roDateTime").AsSeconds()
+        return
+    end if
+    if m.chipBar <> invalid and not ValidBool(m.chipBar.hasChips)
+        m.chipBar.chips = TopicChips("")
     end if
     m.rowList.feeds = HomeScreenUtils.GetFeed(m.top.feedFile, preferences)
     m.loadedAt = CreateObject("roDateTime").AsSeconds()

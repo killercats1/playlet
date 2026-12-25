@@ -27,7 +27,7 @@ if [ "${SKIP_BOOT_CHECK:-}" != "1" ]; then
         exit 1
     fi
     # and guest mode: on sets the owner's account aside, off brings it back
-    if ! node tools/boot-check.js --guest --seconds 30 --lib "$zip"; then
+    if ! node tools/boot-check.js --guest --walk --presses 0 --lib "$zip"; then
         echo "Not published: $zip failed the guest mode check (tools/boot-check.js --guest)" >&2
         exit 1
     fi

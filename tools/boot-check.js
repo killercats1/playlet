@@ -100,6 +100,28 @@ sub GuestTestSetup()
     section.Flush()
 end sub
 
+' the ids of Home's rows, e.g. "guest_trending_music,guest_trending_gaming,..."
+function GuestTestHomeRows() as string
+    home = invalid
+    screens = m.top.findNode("AppScreens")
+    if screens <> invalid
+        for i = 0 to screens.getChildCount() - 1
+            if screens.getChild(i).subtype() = "HomeScreen" then home = screens.getChild(i)
+        end for
+    end if
+    if home = invalid then return "(no Home)"
+    rows = home.findNode("rowList")
+    if rows = invalid or type(rows.feeds) <> "roArray" then return "(no rows)"
+    ids = []
+    for each feed in rows.feeds
+        ids.push(feed.id)
+    end for
+    chips = ""
+    chipBar = home.findNode("chipBar")
+    if chipBar <> invalid then chips = " chips=" + chipBar.hasChips.toStr()
+    return ids.join(",") + chips
+end function
+
 sub GuestTestStart()
     profiles = m.top.findNode("ProfilesService")
     before = "none"
@@ -118,11 +140,13 @@ end sub
 
 sub GuestTestStop()
     profiles = m.top.findNode("ProfilesService")
+    print "BOOT CHECK GUEST: home: " + GuestTestHomeRows()
     profiles.callFunc("StopGuestMode", invalid)
     after = "none"
     if profiles.currentProfile <> invalid then after = profiles.currentProfile.username
     card = profiles.content.getChild(0).findNode("GuestModeCard")
     registry = CreateObject("roRegistrySection", "Playlet")
+    print "BOOT CHECK GUEST: home after: " + GuestTestHomeRows()
     print "BOOT CHECK GUEST: off: after=" + after + " guestMode=" + profiles.guestMode.toStr() + " card=" + Chr(34) + card.username + Chr(34) + " saved=" + registry.Exists("guest_mode").toStr()
 end sub
 
@@ -338,7 +362,7 @@ async function buildChannel(libZipPath, seconds, fakeCrash, kidLock, guest) {
         }
     }
     out.file("manifest", manifest(libManifest));
-    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : "").replace("__KID_LOCK__", kidLockCode(kidLock)).replace("__GUEST_SETUP__", guest ? "GuestTestSetup()" : "").replace("__GUEST_TEST__", guest ? `m.guestStart = m.top.createChild("Timer") : m.guestStart.duration = 8 : m.guestStart.observeField("fire", "GuestTestStart") : m.guestStart.control = "start"` : "").replace("__KID_LOCK_TEST__", kidLock ? `m.kidStart = m.top.createChild("Timer") : m.kidStart.duration = 8 : m.kidStart.observeField("fire", "KidLockTestStart") : m.kidStart.control = "start"` : ""));
+    out.file("components/BootCheck/BootCheckScene.xml", TEST_SCENE.replace("__LAST_EXIT_INFO__", fakeCrash ? `m.top.lastExitInfo = ${FAKE_CRASH}` : "").replace("__KID_LOCK__", kidLockCode(kidLock)).replace("__GUEST_SETUP__", guest ? "GuestTestSetup()" : "").replace("__GUEST_TEST__", guest ? `m.guestStart = m.top.createChild("Timer") : m.guestStart.duration = 22 : m.guestStart.observeField("fire", "GuestTestStart") : m.guestStart.control = "start"` : "").replace("__KID_LOCK_TEST__", kidLock ? `m.kidStart = m.top.createChild("Timer") : m.kidStart.duration = 8 : m.kidStart.observeField("fire", "KidLockTestStart") : m.kidStart.control = "start"` : ""));
     out.file("source/BootCheckMain.brs", mainBrs(seconds));
     return { zip: await out.generateAsync({ type: "nodebuffer" }), code, libManifest };
 }
@@ -532,6 +556,17 @@ async function main() {
             const off = (output.match(/BOOT CHECK GUEST: off: (.*)/) || [0, ""])[1];
             console.log(`Guest mode: ${on || "(on not reached)"}; ${off || "(off not reached)"}`);
             const okOn = on.includes("before=Owner") && on.includes("during=none") && on.includes("guestMode=true") && on.includes('card="Leave guest mode"') && on.includes("saved=true");
+            const home = (output.match(/BOOT CHECK GUEST: home: (.*)/) || [0, ""])[1];
+            const homeAfter = (output.match(/BOOT CHECK GUEST: home after: (.*)/) || [0, ""])[1];
+            console.log(`Guest Home rows: ${home || "(not reached)"}; after: ${homeAfter.slice(0, 80) || "(not reached)"}`);
+            const okHome = home.startsWith("guest_") && home.includes("chips=false") && !homeAfter.startsWith("guest_") && homeAfter.includes("chips=true");
+            if (!okHome) {
+                console.error("FAILED: guest mode Home did not switch to the rows that need no account (and back)");
+                console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);
+                args.keep = true;
+                process.exitCode = 1;
+                return;
+            }
             const okOff = off.includes("after=Owner") && off.includes("guestMode=false") && off.includes('card="Guest mode"') && off.includes("saved=false");
             if (!okOn || !okOff) {
                 console.error(`FAILED: guest mode ${!okOn ? "did not set the owner's account aside" : "did not bring the owner's account back"}`);

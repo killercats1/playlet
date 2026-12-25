@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "New: guest mode, on the Profile screen. Visitors use Playlet without your account, and their searches and videos aren't saved. Your account comes back when you leave guest mode (with the Kid lock PIN, if you have one)."
+const WHATS_NEW = "Fixed: Home was empty in guest mode. Guests now get Trending, News, Sports, Music and Learning rows that need no account. Guest mode is on the Profile screen."
