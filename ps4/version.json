@@ -1,0 +1,7 @@
+{
+  "version": "0.3.1",
+  "pkg": "Playlet-PS4.pkg",
+  "module": "playlet.prx",
+  "moduleSha256": "6a65301fd610221eb7e5ef24bce64f858a69156559e9cc07810ccd7974832098",
+  "notes": "Sign-in works again: YouTube changed its TV page, and Playlet now copes with that and has a backup. Updates from now on download inside the app (\"Update now\"), with no uninstall and reinstall: close Playlet and open it again to use them."
+}
