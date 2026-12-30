@@ -1,5 +1,14 @@
 # Home in guest mode with no account (source/utils/GuestMode.bs): rows that need no sign-in, in place of the
-# owner's layout (whose rows are mostly the owner's account). YouTube's topic pages and trending lists.
+# owner's layout (whose rows are mostly the owner's account). First "For you", from what this guest watched
+# (empty, so left off, until they watch something), then YouTube's trending lists and topic pages.
+- title: For you
+  id: guest_for_you
+  feedSources:
+    - id: guest_for_you
+      title: For you
+      apiType: Invidious
+      endpoint: guest_for_you
+
 - title: Trending - Music
   id: guest_trending_music
   feedSources:

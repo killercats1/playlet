@@ -15,6 +15,7 @@ import "pkg:/components/VideoPlayerDev/SponsorBlockController.bs"
 import "pkg:/components/VideoPlayerDev/TransportController.bs"
 import "pkg:/components/VideoPlayerDev/VideoNode.bs"
 import "pkg:/components/VideoQueue/VideoQueueUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/KidLock.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
@@ -2352,6 +2353,11 @@ end function
 ' position loop (reported in 20-second steps from OnPosition). No-op without a signed-in account or a videoId.
 function MarkVideoWatched(videoId as dynamic, playbackTrackingUrls as dynamic, cpn as dynamic) as void
     if StringUtils.IsNullOrEmpty(videoId)
+        return
+    end if
+    ' guest mode: nothing goes to the account's watch history; the video only feeds this guest's "For you" row
+    if GuestMode.IsOn()
+        GuestMode.RecordWatched(videoId)
         return
     end if
     profile = m.top.profilesService.currentProfile

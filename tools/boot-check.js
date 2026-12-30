@@ -96,7 +96,9 @@ sub GuestTestSetup()
     section = CreateObject("roRegistrySection", "Playlet")
     section.Delete("guest_mode")
     section.Write("search_history", FormatJson(["owner search"]))
-    section.Write("user_profiles", FormatJson({ __version: 1, currentProfile: "v1:bootcheck", profiles: [{ id: "v1:bootcheck", type: "youtube", username: "Owner", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#FF0000FF" }] }))
+    section.Write("user_profiles", FormatJson({ __version: 1, currentProfile: "v1:bootcheck", profiles: [{ id: "v1:bootcheck", type: "youtube", username: "Owner", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#FF0000FF" }, { id: "v1:guestacct", type: "youtube", username: "Guests", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#00FF00FF" }] }))
+    ' the account guests use (Profile screen > Guest mode > Guest account)
+    section.Write("guest_account", "v1:guestacct")
     section.Flush()
 end sub
 
@@ -555,7 +557,7 @@ async function main() {
             const on = (output.match(/BOOT CHECK GUEST: on: (.*)/) || [0, ""])[1];
             const off = (output.match(/BOOT CHECK GUEST: off: (.*)/) || [0, ""])[1];
             console.log(`Guest mode: ${on || "(on not reached)"}; ${off || "(off not reached)"}`);
-            const okOn = on.includes("before=Owner") && on.includes("during=none") && on.includes("guestMode=true") && on.includes('card="Leave guest mode"') && on.includes("saved=true");
+            const okOn = on.includes("before=Owner") && on.includes("during=Guests") && on.includes("guestMode=true") && on.includes('card="Leave guest mode"') && on.includes("saved=true");
             const home = (output.match(/BOOT CHECK GUEST: home: (.*)/) || [0, ""])[1];
             const homeAfter = (output.match(/BOOT CHECK GUEST: home after: (.*)/) || [0, ""])[1];
             console.log(`Guest Home rows: ${home || "(not reached)"}; after: ${homeAfter.slice(0, 80) || "(not reached)"}`);

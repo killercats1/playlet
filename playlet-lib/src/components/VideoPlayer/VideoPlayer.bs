@@ -10,6 +10,7 @@ import "pkg:/components/VideoPlayer/Lounge.bs"
 import "pkg:/components/VideoPlayer/SponsorBlock.bs"
 import "pkg:/components/VideoPlayer/VideoPlayerStyle.bs"
 import "pkg:/components/VideoQueue/VideoQueueUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/ErrorUtils.bs"
 import "pkg:/source/utils/Logging.bs"
 import "pkg:/source/utils/RemoteKeys.bs"
@@ -356,6 +357,11 @@ end function
 
 function MarkVideoWatched(videoId as dynamic, playbackTrackingUrls as dynamic, cpn as dynamic) as void
     if StringUtils.IsNullOrEmpty(videoId)
+        return
+    end if
+    ' guest mode: nothing goes to the account's watch history; the video only feeds this guest's "For you" row
+    if GuestMode.IsOn()
+        GuestMode.RecordWatched(videoId)
         return
     end if
 

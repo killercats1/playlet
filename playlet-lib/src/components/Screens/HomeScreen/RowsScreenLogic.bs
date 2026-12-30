@@ -5,6 +5,7 @@ import "pkg:/components/Navigation/Navigation.bs"
 import "pkg:/components/Screens/HomeScreen/HomeScreenUtils.bs"
 import "pkg:/components/Screens/HomeScreen/WhatsNew.bs"
 import "pkg:/components/Services/ApplicationInfo/LibManifestUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/FocusManagement.bs"
 import "pkg:/source/utils/CrashReport.bs"
 import "pkg:/source/utils/Locale.bs"
@@ -136,14 +137,18 @@ function ShowUpdatedCard() as void
     })
 end function
 
-' Guest mode with no account: the owner's layout is mostly the owner's account, so Home shows rows that need no
+' Guest mode with no account of the guest's own (signed out, or the shared guest account): the owner's layout is mostly the owner's account, so Home shows rows that need no
 ' sign-in (config/guest_home_layout.yaml), without the topic chips (they change the account's Recommended).
 function IsGuestHome() as boolean
     if not m.top.useHomeLayout
         return false
     end if
     profilesService = m.rowList.profilesService
-    return profilesService <> invalid and profilesService.guestMode = true and profilesService.currentProfile = invalid
+    if profilesService = invalid or profilesService.guestMode <> true
+        return false
+    end if
+    profile = profilesService.currentProfile
+    return profile = invalid or profile.id = GuestMode.AccountId()
 end function
 
 function OnGuestHomeChange() as void
@@ -162,6 +167,11 @@ function OnHomeLayoutChange() as void
     end if
     if IsGuestHome()
         m.rowList.feeds = HomeScreenUtils.GetFeed("libpkg:/config/guest_home_layout.yaml", invalid)
+        watched = GuestMode.Watched()
+        m.guestWatchedLatest = ""
+        if watched.Count() > 0
+            m.guestWatchedLatest = ValidString(watched[0])
+        end if
         if m.chipBar <> invalid
             m.chipBar.chips = []
         end if
@@ -192,6 +202,25 @@ function RefreshIfSpotifyChanged() as boolean
     m.spotifyChangedAt = changedAt
     m.loadedAt = CreateObject("roDateTime").AsSeconds()
     m.rowList@.Refresh()
+    return true
+end function
+
+' Guest Home: the guest watched something since the rows loaded, so "For you" changes.
+function RefreshIfGuestWatched() as boolean
+    if not IsGuestHome()
+        return false
+    end if
+    latest = ""
+    watched = GuestMode.Watched()
+    if watched.Count() > 0
+        latest = ValidString(watched[0])
+    end if
+    if latest = ValidString(m.guestWatchedLatest)
+        return false
+    end if
+    m.guestWatchedLatest = latest
+    m.loadedAt = CreateObject("roDateTime").AsSeconds()
+    m.rowList.feeds = HomeScreenUtils.GetFeed("libpkg:/config/guest_home_layout.yaml", invalid)
     return true
 end function
 
@@ -332,7 +361,7 @@ function OnFocusChange() as void
     if not m.top.focus
         return
     end if
-    if not RefreshIfSpotifyChanged()
+    if not RefreshIfSpotifyChanged() and not RefreshIfGuestWatched()
         RefreshIfStale()
     end if
     ShowUpdatedCard()

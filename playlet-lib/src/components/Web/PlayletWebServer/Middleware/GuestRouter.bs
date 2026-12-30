@@ -1,0 +1,65 @@
+import "pkg:/components/Services/Innertube/NextEndpoint.bs"
+import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/GuestMode.bs"
+import "pkg:/source/utils/Types.bs"
+
+namespace Http
+
+    ' Guest mode's "For you" row on Home: videos YouTube suggests next for what this guest watched (newest
+    ' first, mixed together), so each guest's row is their own and nothing is learned by an account.
+    class GuestRouter extends HttpRouter
+
+        ' how many of the guest's latest videos the row is built from
+        private MAX_SOURCES = 4
+
+        function new()
+            super()
+        end function
+
+        @get("/guest/api/for_you")
+        function GetForYou(context as object) as boolean
+            response = context.response
+            watched = GuestMode.Watched()
+            if not GuestMode.IsOn() or watched.Count() = 0
+                ' an empty row is left off Home
+                response.Json({ "items": [] })
+                return true
+            end if
+
+            seen = {}
+            for each videoId in watched
+                seen[videoId] = true
+            end for
+
+            lists = []
+            for each videoId in watched
+                if lists.Count() >= m.MAX_SOURCES
+                    exit for
+                end if
+                request = Innertube.CreateNextRequest({ "videoId": videoId })
+                payload = request.Await().Json()
+                parsed = Innertube.ParseInnertubeNextResponse(payload, {}, request)
+                lists.Push(ValidArray(parsed.recommendedVideos))
+            end for
+
+            ' one from each list in turn, so the newest video doesn't fill the whole row
+            items = []
+            for i = 0 to 19
+                for each list in lists
+                    if i < list.Count()
+                        item = list[i]
+                        id = ValidString(item.videoId)
+                        if id <> "" and not seen.DoesExist(id)
+                            seen[id] = true
+                            items.Push(item)
+                        end if
+                    end if
+                end for
+            end for
+            response.Json({ "items": items })
+            return true
+        end function
+
+    end class
+
+end namespace

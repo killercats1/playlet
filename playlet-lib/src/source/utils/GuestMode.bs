@@ -3,13 +3,19 @@ import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
 
 ' Guest mode (Profile screen): a visitor uses Playlet without the owner's accounts or history. While it's on:
-' YouTube is used signed out (or with an account the guest signs in to, which is signed out again when guest mode
-' ends), searches aren't saved and the owner's search history isn't shown, nothing is added to Wrapped, and the
-' owner's Spotify isn't used. It stays on (across restarts) until turned off; with Kid lock, turning it off needs
-' the PIN. ProfilesService does the switching (StartGuestMode, StopGuestMode).
+' YouTube is used with the guest account when one is set (a shared Google account the owner signs in once, so
+' YouTube doesn't ask guests for its bot check), else signed out; an account a guest signs in to themselves is
+' signed out again when guest mode ends. Nothing is reported to YouTube's watch history, searches aren't saved and
+' the owner's search history isn't shown, nothing is added to Wrapped, and the owner's Spotify isn't used. Home's
+' "For you" row comes from what this guest watched (kept here, wiped when guest mode starts and ends), so each
+' guest's is their own. It stays on (across restarts) until turned off; with Kid lock, turning it off needs the
+' PIN. ProfilesService does the switching (StartGuestMode, StopGuestMode).
 namespace GuestMode
 
     const KEY = "guest_mode"
+    ' the guest account's profile id; kept across guest sessions
+    const ACCOUNT_KEY = "guest_account"
+    const MAX_WATCHED = 10
 
     ' -> invalid when off, else { owner: id of the profile to go back to ("" = none), added: [ids guests signed in] }
     function Load() as object
@@ -21,7 +27,15 @@ namespace GuestMode
         if not IsArray(added)
             added = []
         end if
-        return { owner: ValidString(saved.owner), added: added }
+        videoIds = saved.watched
+        if not IsArray(videoIds)
+            videoIds = []
+        end if
+        return { owner: ValidString(saved.owner), added: added, watched: videoIds }
+    end function
+
+    function Save(state as object) as void
+        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: state.owner, added: state.added, watched: state.watched }))
     end function
 
     function IsOn() as boolean
@@ -29,7 +43,7 @@ namespace GuestMode
     end function
 
     function Start(ownerId as string) as void
-        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: ownerId, added: [] }))
+        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: ownerId, added: [], watched: [] }))
     end function
 
     function Stop() as void
@@ -43,7 +57,7 @@ namespace GuestMode
             return
         end if
         state.added.Push(profileId)
-        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: state.owner, added: state.added }))
+        GuestMode.Save(state)
     end function
 
     function IsGuestProfile(profileId as string) as boolean
@@ -57,6 +71,43 @@ namespace GuestMode
             end if
         end for
         return false
+    end function
+
+    ' The guest account ("" = none): used for everyone in guest mode.
+    function AccountId() as string
+        return ValidString(RegistryUtils.Read(ACCOUNT_KEY))
+    end function
+
+    function SetAccountId(profileId as string) as void
+        if profileId = ""
+            RegistryUtils.Delete(ACCOUNT_KEY)
+        else
+            RegistryUtils.Write(ACCOUNT_KEY, profileId)
+        end if
+    end function
+
+    ' a video this guest watched (newest first), for their "For you" row
+    function RecordWatched(videoId as string) as void
+        state = GuestMode.Load()
+        if state = invalid or videoId = ""
+            return
+        end if
+        videoIds = [videoId]
+        for each id in state.watched
+            if id <> videoId and videoIds.Count() < MAX_WATCHED
+                videoIds.Push(id)
+            end if
+        end for
+        state.watched = videoIds
+        GuestMode.Save(state)
+    end function
+
+    function Watched() as object
+        state = GuestMode.Load()
+        if state = invalid
+            return []
+        end if
+        return state.watched
     end function
 
     function OwnerProfileId() as string

@@ -59,10 +59,15 @@ end function
 ' Guest mode card: turn it on (with a word on what it does), or off (with the Kid lock PIN when there is one).
 function OnGuestModeSelected() as void
     if not m.profilesService.guestMode
+        accountName = Tr(Locale.GuestMode.NoAccount)
+        account = FindGuestAccount()
+        if account <> invalid
+            accountName = account.username
+        end if
         dialog = DialogUtils.ShowDialogEx({
             title: Tr(Locale.GuestMode.Title)
             message: Tr(Locale.GuestMode.Explain)
-            buttons: [Tr(Locale.GuestMode.TurnOn), Tr(Locale.Buttons.Cancel)]
+            buttons: [Tr(Locale.GuestMode.TurnOn), Tr(Locale.GuestMode.AccountButton) + ": " + accountName, Tr(Locale.Buttons.Cancel)]
         })
         if dialog <> invalid
             dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeTurnOn))
@@ -92,7 +97,79 @@ function OnGuestModeTurnOn(event as object) as void
     if event.getData() = 0
         m.profilesService@.StartGuestMode()
         DialogUtils.ShowDialogEx({ title: Tr(Locale.GuestMode.Title), message: Tr(Locale.GuestMode.TurnedOn) })
+    else if event.getData() = 1
+        ShowGuestAccountPicker()
     end if
+end function
+
+' The signed-in accounts (other than the one in use, the owner's) that guests could use.
+function GuestAccountChoices() as object
+    choices = []
+    current = m.profilesService.currentProfile
+    row = m.profileRowList.content.GetChild(0)
+    for each profile in row.getChildren(-1, 0)
+        if (profile.type = "youtube" or profile.type = "invidious") and (current = invalid or profile.id <> current.id)
+            choices.Push(profile)
+        end if
+    end for
+    return choices
+end function
+
+function FindGuestAccount() as object
+    id = GuestMode.AccountId()
+    if id = ""
+        return invalid
+    end if
+    for each profile in GuestAccountChoices()
+        if profile.id = id
+            return profile
+        end if
+    end for
+    return invalid
+end function
+
+' The account guests use, so YouTube doesn't ask them for its bot check: one of the other signed-in accounts
+' (a Google account made for guests), or none (signed out).
+function ShowGuestAccountPicker() as void
+    m.guestAccountChoices = GuestAccountChoices()
+    if m.guestAccountChoices.Count() = 0
+        dialog = DialogUtils.ShowDialogEx({ title: Tr(Locale.GuestMode.AccountButton), message: Tr(Locale.GuestMode.NeedSecondAccount) })
+        if dialog <> invalid
+            dialog.observeFieldScoped("wasClosed", FuncName(OnGuestAccountPickerDone))
+        end if
+        return
+    end if
+    buttons = []
+    for each profile in m.guestAccountChoices
+        buttons.Push(profile.username)
+    end for
+    buttons.Push(Tr(Locale.GuestMode.NoAccount))
+    dialog = DialogUtils.ShowDialogEx({
+        title: Tr(Locale.GuestMode.AccountButton)
+        message: Tr(Locale.GuestMode.AccountExplain)
+        buttons: buttons
+    })
+    if dialog <> invalid
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestAccountPicked))
+    end if
+end function
+
+function OnGuestAccountPicked(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.close = true
+    index = event.getData()
+    if index >= 0 and index < m.guestAccountChoices.Count()
+        GuestMode.SetAccountId(m.guestAccountChoices[index].id)
+    else if index = m.guestAccountChoices.Count()
+        GuestMode.SetAccountId("")
+    end if
+    OnGuestModeSelected()
+end function
+
+function OnGuestAccountPickerDone(event as object) as void
+    event.getRoSGNode().unobserveFieldScoped("wasClosed")
+    OnGuestModeSelected()
 end function
 
 function OnGuestModeLeave(event as object) as void

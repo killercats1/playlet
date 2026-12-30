@@ -250,6 +250,11 @@ auth_music_recommended:
   url: /api/v1/auth/music_recommended
   authenticated: true
 
+# Implemented only by Playlet itself: guest mode's "For you" row, from what this guest watched. See GuestRouter.bs.
+guest_for_you:
+  title: For you
+  url: http://127.0.0.1:8888/guest/api/for_you
+
 # Implemented only by Playlet itself, whatever the backend: the Spotify rows of the Music tab (kind: playlists,
 # liked, recent, top). See SpotifyRouter.bs.
 spotify_rows:

@@ -108,8 +108,15 @@ function LoadProfilesFromRegistry()
 
     m.profilesContent.insertChildren(profileNodes, 0)
 
-    ' in guest mode the owner's profile stays unused until guest mode ends
-    if not StringUtils.IsNullOrEmpty(userProfiles.currentProfile) and not m.top.guestMode
+    ' in guest mode the owner's profile stays unused until guest mode ends (the guest account is used, if set)
+    if m.top.guestMode
+        guestAccount = GuestAccountNode()
+        if guestAccount <> invalid
+            m.disableSavingToRegistry = true
+            SetCurrentProfile(guestAccount)
+            m.disableSavingToRegistry = false
+        end if
+    else if not StringUtils.IsNullOrEmpty(userProfiles.currentProfile)
         for each profileNode in profileNodes
             if profileNode.id = userProfiles.currentProfile
                 ' Setting current profile will also save the profiles to registry
@@ -288,13 +295,16 @@ function LogoutWithProfile(profile as object) as void
     if profile = invalid
         return
     end if
-    if not GuestMayUse(profile)
+    if not GuestMayUse(profile, true)
         return
     end if
 
     profile = m.profilesContent.findNode(profile.id)
     if profile = invalid
         return
+    end if
+    if profile.id = GuestMode.AccountId()
+        GuestMode.SetAccountId("")
     end if
 
     m.profilesContent.removeChild(profile)
@@ -376,8 +386,12 @@ function SetCurrentProfile(newActiveProfile as object) as void
 end function
 
 ' In guest mode only the accounts guests signed in to can be used or signed out; the owner's stay untouched.
-function GuestMayUse(profile as object) as boolean
+function GuestMayUse(profile as object, forLogout = false as boolean) as boolean
     if not m.top.guestMode or GuestMode.IsGuestProfile(profile.id)
+        return true
+    end if
+    ' guests use the guest account, but can't sign it out
+    if not forLogout and profile.id = GuestMode.AccountId()
         return true
     end if
     DialogUtils.ShowDialogEx({
@@ -385,6 +399,14 @@ function GuestMayUse(profile as object) as boolean
         message: Tr(Locale.GuestMode.NotInGuestMode)
     })
     return false
+end function
+
+function GuestAccountNode() as object
+    id = GuestMode.AccountId()
+    if id = ""
+        return invalid
+    end if
+    return m.profilesContent.findNode(id)
 end function
 
 ' Guest mode on: the owner's account is set aside (kept, and used again when guest mode ends).
@@ -398,8 +420,13 @@ function StartGuestMode(_unused as dynamic) as void
     end if
     GuestMode.Start(owner)
     m.top.guestMode = true
-    RefreshActiveProfileState(invalid)
-    m.top.currentProfile = invalid
+    ' the guest account, if one is set (Profile screen > Guest mode), so YouTube doesn't ask guests for its bot check
+    guestAccount = GuestAccountNode()
+    if guestAccount <> invalid and guestAccount.id = owner
+        guestAccount = invalid
+    end if
+    RefreshActiveProfileState(guestAccount)
+    m.top.currentProfile = guestAccount
     m.top.currentProfileChanged = true
     LogInfo("Guest mode on")
 end function

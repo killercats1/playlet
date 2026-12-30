@@ -2021,6 +2021,26 @@
         <translation>For visitors: Playlet is used without your accounts. Searches and what they watch aren't saved, and your search history, Spotify and Wrapped stay private. Accounts guests sign in to are signed out when guest mode ends.</translation>
     </message>
     <message>
+        <source>Guest account</source>
+        <translation>Guest account</translation>
+    </message>
+    <message>
+        <source>None (signed out)</source>
+        <translation>None (signed out)</translation>
+    </message>
+    <message>
+        <source>Guests use this account, so YouTube doesn't ask them to prove they're not a bot. Pick a Google account made for guests, not your own, and turn off its YouTube watch history in its Google account settings. Playlet doesn't send what guests watch to it, and each guest's For you row comes from what they watched.</source>
+        <translation>Guests use this account, so YouTube doesn't ask them to prove they're not a bot. Pick a Google account made for guests, not your own, and turn off its YouTube watch history in its Google account settings. Playlet doesn't send what guests watch to it, and each guest's For you row comes from what they watched.</translation>
+    </message>
+    <message>
+        <source>First sign in to a second YouTube account with the sign-in card on this screen: a new Google account made for guests, not your own. Then switch back to your account and pick it here.</source>
+        <translation>First sign in to a second YouTube account with the sign-in card on this screen: a new Google account made for guests, not your own. Then switch back to your account and pick it here.</translation>
+    </message>
+    <message>
+        <source>For you</source>
+        <translation>For you</translation>
+    </message>
+    <message>
         <source>Guest mode is on. Your account comes back when you leave guest mode here on the Profile screen.</source>
         <translation>Guest mode is on. Your account comes back when you leave guest mode here on the Profile screen.</translation>
     </message>
