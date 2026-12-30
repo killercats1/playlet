@@ -50,6 +50,24 @@ end function
 
 function OnNodeReady()
     LoadProfilesFromRegistry()
+    ' nobody watched anything in guest mode for hours: likely someone else now, so a fresh guest
+    if m.top.guestMode and GuestMode.IsIdle()
+        LogInfo("Guest mode idle: new guest")
+        NewGuest(invalid)
+    end if
+end function
+
+' The guests' bookmarks or the owner's (GuestMode.BookmarksKey), and Home's guest rows, for the new state.
+function GuestSessionChanged() as void
+    bookmarksService = invalid
+    scene = m.top.getScene()
+    if scene <> invalid
+        bookmarksService = scene.findNode("BookmarksService")
+    end if
+    if bookmarksService <> invalid
+        bookmarksService.callFunc("Reload", invalid)
+    end if
+    m.top.guestSession = m.top.guestSession + 1
 end function
 
 function LoadProfilesFromRegistry()
@@ -428,7 +446,35 @@ function StartGuestMode(_unused as dynamic) as void
     RefreshActiveProfileState(guestAccount)
     m.top.currentProfile = guestAccount
     m.top.currentProfileChanged = true
+    GuestSessionChanged()
     LogInfo("Guest mode on")
+end function
+
+' Guest mode stays on for the next visitor: what the last guest watched and bookmarked goes, and accounts they
+' signed in to are signed out. No PIN needed (nothing of the owner's comes back).
+function NewGuest(_unused as dynamic) as void
+    if not m.top.guestMode
+        return
+    end if
+    guestProfiles = []
+    for each id in GuestMode.NewGuest()
+        node = m.profilesContent.findNode(id)
+        if node <> invalid
+            guestProfiles.Push(node)
+        end if
+    end for
+    if guestProfiles.Count() > 0
+        LogoutWithProfiles(guestProfiles)
+    end if
+    guestAccount = GuestAccountNode()
+    if guestAccount <> invalid and guestAccount.id = GuestMode.OwnerProfileId()
+        guestAccount = invalid
+    end if
+    RefreshActiveProfileState(guestAccount)
+    m.top.currentProfile = guestAccount
+    m.top.currentProfileChanged = true
+    GuestSessionChanged()
+    LogInfo("Guest mode: new guest")
 end function
 
 ' Guest mode off: accounts guests signed in to are signed out, and the owner's account is used again.
@@ -456,6 +502,7 @@ function StopGuestMode(_unused as dynamic) as void
         owner = m.profilesContent.findNode(state.owner)
     end if
     SetCurrentProfile(owner)
+    GuestSessionChanged()
     LogInfo("Guest mode off")
 end function
 

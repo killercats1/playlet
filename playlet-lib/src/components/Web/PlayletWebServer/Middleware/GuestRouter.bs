@@ -5,7 +5,7 @@ import "pkg:/source/utils/Types.bs"
 
 namespace Http
 
-    ' Guest mode's "For you" row on Home: videos YouTube suggests next for what this guest watched (newest
+    ' Guest mode's "For you" and "Watch again" rows on Home. For you: videos YouTube suggests next for what this guest watched (newest
     ' first, mixed together), so each guest's row is their own and nothing is learned by an account.
     class GuestRouter extends HttpRouter
 
@@ -57,6 +57,34 @@ namespace Http
                 end for
             end for
             response.Json({ "items": items })
+            return true
+        end function
+
+        ' "Watch again": what this guest watched, newest first (kept on the TV, so it shows without a network call)
+        @get("/guest/api/watched")
+        function GetWatched(context as object) as boolean
+            items = []
+            if GuestMode.IsOn()
+                for each entry in GuestMode.WatchedItems()
+                    title = ValidString(entry.title)
+                    if title <> ""
+                        items.Push({
+                            "type": "video"
+                            "videoId": entry.id
+                            "title": title
+                            "author": ValidString(entry.author)
+                            "authorId": ValidString(entry.authorId)
+                            "videoThumbnails": [{
+                                "quality": "medium"
+                                "url": `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`
+                                "width": 320
+                                "height": 180
+                            }]
+                        })
+                    end if
+                end for
+            end if
+            context.response.Json({ "items": items })
             return true
         end function
 

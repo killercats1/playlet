@@ -2357,7 +2357,12 @@ function MarkVideoWatched(videoId as dynamic, playbackTrackingUrls as dynamic, c
     end if
     ' guest mode: nothing goes to the account's watch history; the video only feeds this guest's "For you" row
     if GuestMode.IsOn()
-        GuestMode.RecordWatched(videoId)
+        ' the title and channel too, for the guest's "Watch again" row
+        info = invalid
+        if m.top.content <> invalid
+            info = m.top.content.metadata
+        end if
+        GuestMode.RecordWatched(videoId, info)
         return
     end if
     profile = m.top.profilesService.currentProfile

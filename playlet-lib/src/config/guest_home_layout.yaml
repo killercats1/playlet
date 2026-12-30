@@ -9,6 +9,15 @@
       apiType: Invidious
       endpoint: guest_for_you
 
+# what this guest watched (left off until they watch something)
+- title: Watch again
+  id: guest_watched
+  feedSources:
+    - id: guest_watched
+      title: Watch again
+      apiType: Invidious
+      endpoint: guest_watched
+
 - title: Trending - Music
   id: guest_trending_music
   feedSources:

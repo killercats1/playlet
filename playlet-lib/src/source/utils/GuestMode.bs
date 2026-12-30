@@ -8,16 +8,22 @@ import "pkg:/source/utils/Types.bs"
 ' signed out again when guest mode ends. Nothing is reported to YouTube's watch history, searches aren't saved and
 ' the owner's search history isn't shown, nothing is added to Wrapped, and the owner's Spotify isn't used. Home's
 ' "For you" row comes from what this guest watched (kept here, wiped when guest mode starts and ends), so each
-' guest's is their own. It stays on (across restarts) until turned off; with Kid lock, turning it off needs the
-' PIN. ProfilesService does the switching (StartGuestMode, StopGuestMode).
+' guest's is their own, and "Watch again" lists it. Guests' bookmarks are kept apart from the owner's (and wiped
+' the same way). "New guest" (no PIN) wipes all that for the next visitor, and so does Playlet starting after
+' IDLE_HOURS without a guest watching anything. It stays on (across restarts) until turned off; with Kid lock,
+' turning it off needs the PIN. ProfilesService does the switching (StartGuestMode, NewGuest, StopGuestMode).
 namespace GuestMode
 
     const KEY = "guest_mode"
     ' the guest account's profile id; kept across guest sessions
     const ACCOUNT_KEY = "guest_account"
-    const MAX_WATCHED = 10
+    ' the guests' bookmarks (BookmarksService), in place of the owner's
+    const BOOKMARKS_KEY = "guest_bookmarks"
+    const MAX_WATCHED = 20
+    const IDLE_HOURS = 4
 
-    ' -> invalid when off, else { owner: id of the profile to go back to ("" = none), added: [ids guests signed in] }
+    ' -> invalid when off, else { owner: id of the profile to go back to ("" = none), added: [ids guests signed in],
+    ' watched: [{ id, title, author, authorId }] newest first, at: when this guest last did something (seconds) }
     function Load() as object
         saved = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(KEY)))
         if not IsAssociativeArray(saved) or saved.on <> true
@@ -27,15 +33,20 @@ namespace GuestMode
         if not IsArray(added)
             added = []
         end if
-        videoIds = saved.watched
-        if not IsArray(videoIds)
-            videoIds = []
-        end if
-        return { owner: ValidString(saved.owner), added: added, watched: videoIds }
+        entries = []
+        for each entry in ValidArray(saved.watched)
+            ' 4.28 kept only the ids
+            if IsString(entry)
+                entries.Push({ id: entry })
+            else if IsAssociativeArray(entry) and IsString(entry.id)
+                entries.Push(entry)
+            end if
+        end for
+        return { owner: ValidString(saved.owner), added: added, watched: entries, at: ValidInt(saved.at) }
     end function
 
     function Save(state as object) as void
-        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: state.owner, added: state.added, watched: state.watched }))
+        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: state.owner, added: state.added, watched: state.watched, at: state.at }))
     end function
 
     function IsOn() as boolean
@@ -43,11 +54,43 @@ namespace GuestMode
     end function
 
     function Start(ownerId as string) as void
-        RegistryUtils.Write(KEY, FormatJson({ on: true, owner: ownerId, added: [], watched: [] }))
+        RegistryUtils.Delete(BOOKMARKS_KEY)
+        GuestMode.Save({ owner: ownerId, added: [], watched: [], at: GuestMode.NowSeconds() })
+    end function
+
+    ' For the next visitor: what the last guest watched and bookmarked goes; the accounts they signed in to are
+    ' returned (ProfilesService signs them out).
+    function NewGuest() as object
+        state = GuestMode.Load()
+        if state = invalid
+            return []
+        end if
+        added = state.added
+        RegistryUtils.Delete(BOOKMARKS_KEY)
+        GuestMode.Save({ owner: state.owner, added: [], watched: [], at: GuestMode.NowSeconds() })
+        return added
     end function
 
     function Stop() as void
         RegistryUtils.Delete(KEY)
+        RegistryUtils.Delete(BOOKMARKS_KEY)
+    end function
+
+    ' No guest did anything for IDLE_HOURS: whoever uses Playlet now is likely someone else.
+    function IsIdle() as boolean
+        state = GuestMode.Load()
+        if state = invalid or state.at = 0
+            return false
+        end if
+        return GuestMode.NowSeconds() - state.at > IDLE_HOURS * 3600
+    end function
+
+    ' Where bookmarks are kept: the guests' own in guest mode.
+    function BookmarksKey() as string
+        if GuestMode.IsOn()
+            return BOOKMARKS_KEY
+        end if
+        return RegistryUtils.BOOKMARKS
     end function
 
     ' a profile a guest signed in to during guest mode
@@ -86,23 +129,40 @@ namespace GuestMode
         end if
     end function
 
-    ' a video this guest watched (newest first), for their "For you" row
-    function RecordWatched(videoId as string) as void
+    ' a video this guest watched (newest first), for their "For you" and "Watch again" rows.
+    ' info: the video's { title, author, authorId } when known
+    function RecordWatched(videoId as string, info = invalid as object) as void
         state = GuestMode.Load()
         if state = invalid or videoId = ""
             return
         end if
-        videoIds = [videoId]
-        for each id in state.watched
-            if id <> videoId and videoIds.Count() < MAX_WATCHED
-                videoIds.Push(id)
+        entry = { id: videoId }
+        if IsAssociativeArray(info)
+            entry.title = ValidString(info.title)
+            entry.author = ValidString(info.author)
+            entry.authorId = ValidString(info.authorId)
+        end if
+        entries = [entry]
+        for each item in state.watched
+            if item.id <> videoId and entries.Count() < MAX_WATCHED
+                entries.Push(item)
             end if
         end for
-        state.watched = videoIds
+        state.watched = entries
+        state.at = GuestMode.NowSeconds()
         GuestMode.Save(state)
     end function
 
+    ' the ids of what this guest watched, newest first
     function Watched() as object
+        ids = []
+        for each item in GuestMode.WatchedItems()
+            ids.Push(item.id)
+        end for
+        return ids
+    end function
+
+    function WatchedItems() as object
         state = GuestMode.Load()
         if state = invalid
             return []
@@ -116,6 +176,10 @@ namespace GuestMode
             return ""
         end if
         return state.owner
+    end function
+
+    function NowSeconds() as integer
+        return CreateObject("roDateTime").AsSeconds()
     end function
 
 end namespace

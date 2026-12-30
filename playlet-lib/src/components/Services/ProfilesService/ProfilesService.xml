@@ -11,6 +11,8 @@
         <field id="onProfileLogout" type="boolean" alwaysNotify="true" />
         <!-- Guest mode (see source/utils/GuestMode.bs) -->
         <field id="guestMode" type="boolean" alwaysNotify="true" />
+        <!-- +1 when guest mode starts or ends, or a new guest starts (Home and bookmarks reload) -->
+        <field id="guestSession" type="integer" value="0" alwaysNotify="true" />
         <field id="content" type="node" />
 
         <field id="invidious" type="node" />
@@ -24,6 +26,7 @@
         <function name="SaveUserProfilesToRegistry" />
         <function name="StartGuestMode" />
         <function name="StopGuestMode" />
+        <function name="NewGuest" />
     </interface>
     <children>
         <!-- Note: two content nodes because we're rendering profiles in a RowList on the ProfilesScreen -->

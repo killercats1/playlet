@@ -255,6 +255,10 @@ guest_for_you:
   title: For you
   url: http://127.0.0.1:8888/guest/api/for_you
 
+guest_watched:
+  title: Watch again
+  url: http://127.0.0.1:8888/guest/api/watched
+
 # Implemented only by Playlet itself, whatever the backend: the Spotify rows of the Music tab (kind: playlists,
 # liked, recent, top). See SpotifyRouter.bs.
 spotify_rows:

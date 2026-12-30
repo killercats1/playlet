@@ -1,5 +1,6 @@
 import "pkg:/components/Services/BookmarksService/BookmarksServiceUtils.bs"
 import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 
 namespace Http
@@ -16,7 +17,7 @@ namespace Http
         function GetBookmarks(context as object) as boolean
             response = context.response
 
-            bookmarksString = RegistryUtils.Read(RegistryUtils.BOOKMARKS)
+            bookmarksString = RegistryUtils.Read(GuestMode.BookmarksKey())
             if bookmarksString = invalid
                 response.Json({
                     groups: []

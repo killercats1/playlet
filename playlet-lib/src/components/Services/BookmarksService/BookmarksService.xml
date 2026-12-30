@@ -3,6 +3,7 @@
         <field id="__version" type="integer" value="1" />
         <field id="content" type="node" />
         <field id="contentChange" type="boolean" alwaysNotify="true" />
+        <function name="Reload" />
         <function name="AddFeedSourceBookmark" />
         <function name="AddVideoBookmark" />
         <function name="AddPlaylistBookmark" />

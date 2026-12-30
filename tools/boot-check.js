@@ -99,7 +99,43 @@ sub GuestTestSetup()
     section.Write("user_profiles", FormatJson({ __version: 1, currentProfile: "v1:bootcheck", profiles: [{ id: "v1:bootcheck", type: "youtube", username: "Owner", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#FF0000FF" }, { id: "v1:guestacct", type: "youtube", username: "Guests", serverUrl: "", accessToken: "x", refreshToken: "y", color: "#00FF00FF" }] }))
     ' the account guests use (Profile screen > Guest mode > Guest account)
     section.Write("guest_account", "v1:guestacct")
+    ' the owner's bookmarks: hidden from guests, back after
+    section.Delete("guest_bookmarks")
+    section.Write("bookmarks", GuestTestBookmarks("Owner group"))
     section.Flush()
+end sub
+
+function GuestTestBookmarks(group as string) as string
+    return FormatJson({ __version: 1, groups: [{ title: group, bookmarks: [{ id: "dQw4w9WgXcQ", feedSource: { apiType: "Invidious", endpoint: "video_info", pathParams: { id: "dQw4w9WgXcQ" } } }] }] })
+end function
+
+function GuestTestBookmarkGroups() as string
+    content = m.top.findNode("BookmarksService").content
+    names = []
+    for i = 0 to content.getChildCount() - 1
+        names.push(content.getChild(i).title)
+    end for
+    if names.count() = 0 then return "none"
+    return names.join("+")
+end function
+
+' a guest watched and bookmarked something, then New guest: all of it must go, on the same guest account
+sub GuestTestNewGuest()
+    profiles = m.top.findNode("ProfilesService")
+    registry = CreateObject("roRegistrySection", "Playlet")
+    during = GuestTestBookmarkGroups()
+    state = ParseJson(registry.Read("guest_mode"))
+    state.watched = [{ id: "dQw4w9WgXcQ", title: "A guest video", author: "Someone", authorId: "UC1" }]
+    registry.Write("guest_mode", FormatJson(state))
+    registry.Write("guest_bookmarks", GuestTestBookmarks("Guest group"))
+    registry.Flush()
+    m.top.findNode("BookmarksService").callFunc("Reload", invalid)
+    guestBookmarks = GuestTestBookmarkGroups()
+    profiles.callFunc("NewGuest", invalid)
+    state = ParseJson(registry.Read("guest_mode"))
+    account = "none"
+    if profiles.currentProfile <> invalid then account = profiles.currentProfile.username
+    print "BOOT CHECK GUEST: new guest: bookmarks during=" + during + " guest=" + guestBookmarks + " after=" + GuestTestBookmarkGroups() + " watched=" + state.watched.count().toStr() + " guestBookmarksSaved=" + registry.Exists("guest_bookmarks").toStr() + " account=" + account
 end sub
 
 ' the ids of Home's rows, e.g. "guest_trending_music,guest_trending_gaming,..."
@@ -143,13 +179,14 @@ end sub
 sub GuestTestStop()
     profiles = m.top.findNode("ProfilesService")
     print "BOOT CHECK GUEST: home: " + GuestTestHomeRows()
+    GuestTestNewGuest()
     profiles.callFunc("StopGuestMode", invalid)
     after = "none"
     if profiles.currentProfile <> invalid then after = profiles.currentProfile.username
     card = profiles.content.getChild(0).findNode("GuestModeCard")
     registry = CreateObject("roRegistrySection", "Playlet")
     print "BOOT CHECK GUEST: home after: " + GuestTestHomeRows()
-    print "BOOT CHECK GUEST: off: after=" + after + " guestMode=" + profiles.guestMode.toStr() + " card=" + Chr(34) + card.username + Chr(34) + " saved=" + registry.Exists("guest_mode").toStr()
+    print "BOOT CHECK GUEST: off: after=" + after + " guestMode=" + profiles.guestMode.toStr() + " card=" + Chr(34) + card.username + Chr(34) + " saved=" + registry.Exists("guest_mode").toStr() + " bookmarks=" + GuestTestBookmarkGroups()
 end sub
 
 ' --kid-lock: start a video (as a phone would), check the PIN is asked and no player opens, then give the PIN
@@ -569,7 +606,16 @@ async function main() {
                 process.exitCode = 1;
                 return;
             }
-            const okOff = off.includes("after=Owner") && off.includes("guestMode=false") && off.includes('card="Guest mode"') && off.includes("saved=false");
+            const newGuest = (output.match(/BOOT CHECK GUEST: new guest: (.*)/) || [0, ""])[1];
+            console.log(`New guest: ${newGuest || "(not reached)"}`);
+            if (newGuest !== "bookmarks during=none guest=Guest group after=none watched=0 guestBookmarksSaved=false account=Guests") {
+                console.error("FAILED: guests saw the owner's bookmarks, or New guest left the last guest's videos or bookmarks");
+                console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);
+                args.keep = true;
+                process.exitCode = 1;
+                return;
+            }
+            const okOff = off.includes("after=Owner") && off.includes("bookmarks=Owner group") && off.includes("guestMode=false") && off.includes('card="Guest mode"') && off.includes("saved=false");
             if (!okOn || !okOff) {
                 console.error(`FAILED: guest mode ${!okOn ? "did not set the owner's account aside" : "did not bring the owner's account back"}`);
                 console.error(`Full emulator log: ${path.join(work, "emulator.log")}`);

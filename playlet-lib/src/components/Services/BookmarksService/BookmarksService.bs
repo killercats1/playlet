@@ -1,4 +1,5 @@
 import "pkg:/components/ContextMenu/ContextMenuUtils.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/CryptoUtils.bs"
 import "pkg:/source/utils/Locale.bs"
 import "pkg:/source/utils/Logging.bs"
@@ -13,8 +14,19 @@ function Init()
     m.top.ObserveField("contentChange", FuncName(OnContentChange))
 end function
 
+' Guest mode started or ended, or a new guest: the other set of bookmarks (GuestMode.BookmarksKey).
+function Reload(_unused as dynamic) as void
+    content = m.top.content
+    while content.getChildCount() > 0
+        content.removeChildIndex(0)
+    end while
+    m.bookmarksString = ""
+    Load()
+    m.top.contentChange = true
+end function
+
 function Load() as void
-    bookmarksString = RegistryUtils.Read(RegistryUtils.BOOKMARKS)
+    bookmarksString = RegistryUtils.Read(GuestMode.BookmarksKey())
     if bookmarksString = invalid
         return
     end if
@@ -43,7 +55,7 @@ end function
 function Save() as void
     bookmarkGroupNodes = m.top.content.getChildren(-1, 0)
     if bookmarkGroupNodes.Count() = 0
-        RegistryUtils.Delete(RegistryUtils.BOOKMARKS)
+        RegistryUtils.Delete(GuestMode.BookmarksKey())
         return
     end if
 
@@ -72,7 +84,7 @@ function Save() as void
         return
     end if
 
-    RegistryUtils.Write(RegistryUtils.BOOKMARKS, bookmarksString)
+    RegistryUtils.Write(GuestMode.BookmarksKey(), bookmarksString)
     m.bookmarksString = bookmarksString
 end function
 

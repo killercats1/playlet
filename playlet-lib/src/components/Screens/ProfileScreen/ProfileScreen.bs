@@ -64,9 +64,13 @@ function OnGuestModeSelected() as void
         if account <> invalid
             accountName = account.username
         end if
+        message = Tr(Locale.GuestMode.Explain)
+        if account = invalid
+            message = message + Chr(10) + Chr(10) + Tr(Locale.GuestMode.NoAccountWarning)
+        end if
         dialog = DialogUtils.ShowDialogEx({
             title: Tr(Locale.GuestMode.Title)
-            message: Tr(Locale.GuestMode.Explain)
+            message: message
             buttons: [Tr(Locale.GuestMode.TurnOn), Tr(Locale.GuestMode.AccountButton) + ": " + accountName, Tr(Locale.Buttons.Cancel)]
         })
         if dialog <> invalid
@@ -75,19 +79,36 @@ function OnGuestModeSelected() as void
         return
     end if
 
-    if KidLock.IsOn()
-        dialog = KidLock.ShowPinDialog(m.top, Tr(Locale.GuestMode.Title), Tr(Locale.GuestMode.EnterPinToLeave), [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)])
-        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeLeavePin))
-        return
-    end if
     dialog = DialogUtils.ShowDialogEx({
         title: Tr(Locale.GuestMode.Title)
-        message: Tr(Locale.GuestMode.LeaveExplain)
-        buttons: [Tr(Locale.GuestMode.Leave), Tr(Locale.Buttons.Cancel)]
+        message: Tr(Locale.GuestMode.OnMenu)
+        buttons: [Tr(Locale.GuestMode.NewGuest), Tr(Locale.GuestMode.Leave), Tr(Locale.Buttons.Cancel)]
     })
     if dialog <> invalid
-        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeLeave))
+        dialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeMenu))
     end if
+end function
+
+' In guest mode: New guest (no PIN), or leave (with the Kid lock PIN when there is one).
+function OnGuestModeMenu(event as object) as void
+    dialog = event.getRoSGNode()
+    dialog.unobserveFieldScoped("buttonSelected")
+    dialog.close = true
+    choice = event.getData()
+    if choice = 0
+        m.profilesService@.NewGuest()
+        DialogUtils.ShowDialogEx({ title: Tr(Locale.GuestMode.Title), message: Tr(Locale.GuestMode.NewGuestDone) })
+        return
+    end if
+    if choice <> 1
+        return
+    end if
+    if KidLock.IsOn()
+        pinDialog = KidLock.ShowPinDialog(m.top, Tr(Locale.GuestMode.Title), Tr(Locale.GuestMode.EnterPinToLeave), [Tr(Locale.Buttons.OK), Tr(Locale.Buttons.Cancel)])
+        pinDialog.observeFieldScoped("buttonSelected", FuncName(OnGuestModeLeavePin))
+        return
+    end if
+    m.profilesService@.StopGuestMode()
 end function
 
 function OnGuestModeTurnOn(event as object) as void
@@ -170,15 +191,6 @@ end function
 function OnGuestAccountPickerDone(event as object) as void
     event.getRoSGNode().unobserveFieldScoped("wasClosed")
     OnGuestModeSelected()
-end function
-
-function OnGuestModeLeave(event as object) as void
-    dialog = event.getRoSGNode()
-    dialog.unobserveFieldScoped("buttonSelected")
-    dialog.close = true
-    if event.getData() = 0
-        m.profilesService@.StopGuestMode()
-    end if
 end function
 
 function OnGuestModeLeavePin(event as object) as void

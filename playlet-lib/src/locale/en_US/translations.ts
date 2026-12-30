@@ -2021,6 +2021,26 @@
         <translation>For visitors: Playlet is used without your accounts. Searches and what they watch aren't saved, and your search history, Spotify and Wrapped stay private. Accounts guests sign in to are signed out when guest mode ends.</translation>
     </message>
     <message>
+        <source>Watch again</source>
+        <translation>Watch again</translation>
+    </message>
+    <message>
+        <source>New guest</source>
+        <translation>New guest</translation>
+    </message>
+    <message>
+        <source>New guest clears what the last guest watched and bookmarked, ready for the next visitor (no PIN needed). Leaving guest mode brings your account, bookmarks and history back, and signs out accounts guests signed in to.</source>
+        <translation>New guest clears what the last guest watched and bookmarked, ready for the next visitor (no PIN needed). Leaving guest mode brings your account, bookmarks and history back, and signs out accounts guests signed in to.</translation>
+    </message>
+    <message>
+        <source>Ready for the next guest. What the last guest watched and bookmarked is gone. This also happens on its own when Playlet starts after 4 hours without a guest watching anything.</source>
+        <translation>Ready for the next guest. What the last guest watched and bookmarked is gone. This also happens on its own when Playlet starts after 4 hours without a guest watching anything.</translation>
+    </message>
+    <message>
+        <source>No guest account is set, so YouTube may ask guests to prove they're not a bot. Pick one with Guest account.</source>
+        <translation>No guest account is set, so YouTube may ask guests to prove they're not a bot. Pick one with Guest account.</translation>
+    </message>
+    <message>
         <source>Guest account</source>
         <translation>Guest account</translation>
     </message>

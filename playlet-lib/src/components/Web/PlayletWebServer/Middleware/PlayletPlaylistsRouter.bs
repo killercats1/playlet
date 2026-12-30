@@ -1,4 +1,5 @@
 import "pkg:/components/Web/WebServer/Http/HttpRouter.bs"
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/RegistryUtils.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
@@ -84,7 +85,7 @@ load();
         @get("/api/playlet-playlists")
         function GetPlaylists(context as object) as boolean
             playlists = []
-            bookmarks = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(RegistryUtils.BOOKMARKS)))
+            bookmarks = StringUtils.ParseJsonSafe(ValidString(RegistryUtils.Read(GuestMode.BookmarksKey())))
             if IsAssociativeArray(bookmarks)
                 for each group in ValidArray(bookmarks.groups)
                     videos = []

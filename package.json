@@ -1,6 +1,6 @@
 {
     "name": "playlet",
-    "version": "4.28.31",
+    "version": "4.29.31",
     "description": "Unofficial YouTube client for Roku",
     "devDependencies": {
         "@rokucommunity/bslint": "^0.8.46",

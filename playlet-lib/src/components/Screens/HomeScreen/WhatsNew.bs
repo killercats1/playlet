@@ -1,3 +1,3 @@
 ' Shown in the "Updated to vX" message the first time Home opens after an update. One or two short sentences,
 ' updated with each release.
-const WHATS_NEW = "Guest account: pick a Google account made for guests (Profile > Guest mode > Guest account) so YouTube stops asking guests to prove they're not a bot. What guests watch is never sent to its history, and each guest gets their own For you row on Home."
+const WHATS_NEW = "Guest mode: guests get their own bookmarks and a Watch again row, New guest clears everything for the next visitor (no PIN), and it happens on its own after 4 hours without use. Your bookmarks stay private."

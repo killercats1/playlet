@@ -57,6 +57,7 @@ function OnNodeReady()
             ' guest mode with no account has its own rows (OnHomeLayoutChange)
             profilesService.observeFieldScoped("guestMode", FuncName(OnGuestHomeChange))
             profilesService.observeFieldScoped("currentProfileChanged", FuncName(OnGuestHomeChange))
+            profilesService.observeFieldScoped("guestSession", FuncName(OnGuestSession))
             m.guestHome = IsGuestHome()
         end if
     end if
@@ -158,6 +159,14 @@ function OnGuestHomeChange() as void
     end if
     m.guestHome = guestHome
     OnHomeLayoutChange()
+end function
+
+' a new guest: their own (empty) For you and Watch again rows
+function OnGuestSession() as void
+    if IsGuestHome()
+        m.guestHome = true
+        OnHomeLayoutChange()
+    end if
 end function
 
 function OnHomeLayoutChange() as void

@@ -1,3 +1,4 @@
+import "pkg:/source/utils/GuestMode.bs"
 import "pkg:/source/utils/StringUtils.bs"
 import "pkg:/source/utils/Types.bs"
 
@@ -12,14 +13,15 @@ function Init()
         m.profilesService = profilesService
         profilesService.observeField("currentProfile", FuncName(OnCurrentProfile))
         profilesService.observeField("guestMode", FuncName(OnCurrentProfile))
+        profilesService.observeField("guestSession", FuncName(OnCurrentProfile))
         OnCurrentProfile()
     end if
 end function
 
 function OnCurrentProfile() as void
     currentProfile = m.profilesService.currentProfile
-    if currentProfile = invalid and m.profilesService.guestMode = true
-        ' guest mode with no account: an orange "G"
+    if m.profilesService.guestMode = true and (currentProfile = invalid or currentProfile.id = GuestMode.AccountId())
+        ' guest mode, signed out or on the guest account: an orange "G"
         m.circlePosterInner.uri = "pkg:/images/white-circle.png"
         ' bs:disable-next-line LINT3023
         m.circlePosterInner.blendColor = "#FFB74DFF"
